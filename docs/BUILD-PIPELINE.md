@@ -115,7 +115,7 @@ installer.pipeline{
 ```
 
 Read more: [ADAPTERS.md](ADAPTERS.md#libs) and
-[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#5-library-search-paths).
 
 ### A shell build script
 

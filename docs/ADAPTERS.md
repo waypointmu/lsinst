@@ -44,7 +44,7 @@ install = {
 ```
 
 Read more: [METHODS.md](METHODS.md#layout-presets) and
-[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#5-library-search-paths).
 
 - Installs executable files with the recorded mode.
 - Adds a symlink or wrapper when a different command name is needed.
@@ -113,7 +113,7 @@ install = {
 ```
 
 Read more: [METHODS.md](METHODS.md#layout-presets) and
-[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#5-library-search-paths).
 
 - Node applications install their runtime layout under the application directory.
   A bundled Node runtime is an explicit component choice.
@@ -167,7 +167,7 @@ install = {
 }
 ```
 
-Read more: [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
+Read more: [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#5-library-search-paths).
 
 - Installs shared libraries.
 - For user scope, prefers a wrapper with a private library path over global loader

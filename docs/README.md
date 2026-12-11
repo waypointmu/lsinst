@@ -20,10 +20,13 @@ it with existing tools, and show how to author installers.
 13. [BUILD-PIPELINE.md](BUILD-PIPELINE.md) — optional CI-only build orchestration.
 14. [SECURITY.md](SECURITY.md) — verification, sandboxing, and privilege.
 15. [NON-GOALS.md](NON-GOALS.md) — explicit boundaries.
-16. [GLOSSARY.md](GLOSSARY.md) — terms used throughout.
+16. [VALIDATION.md](VALIDATION.md) — what has been tested, with distro and window-manager results.
+17. [GLOSSARY.md](GLOSSARY.md) — terms used throughout.
 
 ## Status
 
 This repository is documentation-first. The specification is the product.
-M0 of the implementation is complete; the runtime installer and Lua host are
-next. See [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
+The M0 foundation and the runnable console core are implemented: Lua host,
+release providers, user and global installs, PATH integration, desktop
+validation, and Docker distro tests. GUI testing is next. See
+[DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md) and [VALIDATION.md](VALIDATION.md).

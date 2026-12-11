@@ -282,6 +282,8 @@ Deliverables:
 - `examples/waypointmu-client/installer.lua` executed end to end.
 - `internal/front/gui` with go-fltk pages, progress, cancel, and diagnostics.
 - `cmd/lsinst-gui` built with cgo.
+- RDP/window-manager validation harness using maintained distro+WM images and
+  FreeRDP, with temporary containers removed after each validation.
 - Launcher that embeds console and GUI runtimes, the Lua script, and optional
   assets; extracts to a private temp dir; selects a front; falls back to console.
 - `--front auto|console|gui|silent`, DISPLAY/Wayland/logind detection.
@@ -293,6 +295,8 @@ Acceptance:
 - A GUI initialization failure falls back to console with a diagnostic.
 - The client installs user and global, with desktop and icon integration.
 - The baked installer works offline with embedded assets.
+- One RDP session is verified and the results are recorded in
+  [VALIDATION.md](VALIDATION.md).
 
 ### M5 — Polyglot adapters
 

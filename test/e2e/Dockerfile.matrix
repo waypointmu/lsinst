@@ -23,10 +23,8 @@ RUN set -eux; \
         dnf install -y bash ca-certificates coreutils gzip tar; \
         dnf clean all ;; \
       arch) \
-        pacman-key --init; \
-        pacman-key --populate archlinux; \
-        pacman -Sy --noconfirm bash ca-certificates coreutils gzip tar; \
-        rm -rf /var/cache/pacman/pkg/* ;; \
+        # The Arch base image already ships bash, coreutils, gzip, and tar. \
+        : ;; \
       alpine) \
         apk add --no-cache bash ca-certificates coreutils gzip tar ;; \
       *) echo "unknown distro $DISTRO"; exit 1 ;; \

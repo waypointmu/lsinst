@@ -187,10 +187,11 @@ Read more: [CLI.md](docs/CLI.md) for commands and flags,
 
 ## Status
 
-The specification and development plan are in place. **M0** is implemented: the
-Go module, `lsinst` CLI skeleton, versioning, semantic versions, layout presets,
-and the `lsi-1` record with validation and atomic saves. CI builds and tests the
-foundation. The runtime installer and Lua host are next.
+The specification, development plan, and runnable console core are in place:
+Lua host, GitHub and path release providers, checksum and archive safety,
+user and global installs, PATH integration, desktop validation, records, and
+Docker distro tests. GUI and window-manager integration are next. See
+[VALIDATION.md](docs/VALIDATION.md) for what has been tested.
 
 ## Documentation
 
@@ -214,6 +215,7 @@ Start with [the specification](docs/SPEC.md), then read the
 | [BUILD-PIPELINE.md](docs/BUILD-PIPELINE.md) | Optional CI-only build orchestration |
 | [SECURITY.md](docs/SECURITY.md) | Verification, sandboxing, and privilege |
 | [NON-GOALS.md](docs/NON-GOALS.md) | Explicit boundaries |
+| [VALIDATION.md](docs/VALIDATION.md) | Distro and window-manager validation report |
 | [GLOSSARY.md](docs/GLOSSARY.md) | Terms used by the specification |
 
 ## License
