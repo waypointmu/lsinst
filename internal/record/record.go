@@ -119,6 +119,8 @@ func (s PathStatus) Valid() bool {
 type Source struct {
 	Provider string `json:"provider,omitempty"`
 	Repo     string `json:"repo,omitempty"`
+	Path     string `json:"path,omitempty"`
+	URL      string `json:"url,omitempty"`
 	Tag      string `json:"tag,omitempty"`
 	Asset    string `json:"asset,omitempty"`
 	SHA256   string `json:"sha256,omitempty"`

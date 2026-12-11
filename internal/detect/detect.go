@@ -1,0 +1,171 @@
+package detect
+
+import (
+	"bufio"
+	"io"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/waypointmu/lsinst/internal/release"
+)
+
+type Environment struct {
+	OS             string
+	Arch           string
+	Libc           string
+	Distro         string
+	UserHome       string
+	StateBase      string
+	CacheBase      string
+	Shell          string
+	PackageManager string
+	Interactive    bool
+	Path           []string
+}
+
+func Current(env map[string]string) Environment {
+	home := env["HOME"]
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	state := env["LSINST_STATE_HOME"]
+	if state == "" {
+		state = env["XDG_STATE_HOME"]
+	}
+	if state == "" && home != "" {
+		state = filepath.Join(home, ".local", "state")
+	}
+	cache := env["XDG_CACHE_HOME"]
+	if cache == "" && home != "" {
+		cache = filepath.Join(home, ".cache")
+	}
+	return Environment{
+		OS:             runtime.GOOS,
+		Arch:           runtime.GOARCH,
+		Libc:           libc(env),
+		Distro:         distro(),
+		UserHome:       home,
+		StateBase:      state,
+		CacheBase:      cache,
+		Shell:          loginShell(env),
+		PackageManager: packageManager(),
+		Interactive:    isTerminal(os.Stdin),
+		Path:           filepath.SplitList(env["PATH"]),
+	}
+}
+
+func (e Environment) Platform() release.Platform {
+	arch := e.Arch
+	if arch == "arm" {
+		arch = "armv7"
+	}
+	return release.Platform{OS: e.OS, Arch: arch, Libc: e.Libc, Distro: e.Distro}
+}
+
+func (e Environment) HasPath(dir string) bool {
+	dir = filepath.Clean(dir)
+	for _, p := range e.Path {
+		if filepath.Clean(p) == dir {
+			return true
+		}
+	}
+	return false
+}
+
+func IsTerminal(f *os.File) bool {
+	return isTerminal(f)
+}
+
+func isTerminal(f *os.File) bool {
+	if f == nil {
+		return false
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
+func packageManager() string {
+	for _, name := range []string{"apt-get", "dnf", "pacman", "apk", "brew"} {
+		if _, err := exec.LookPath(name); err == nil {
+			return name
+		}
+	}
+	return ""
+}
+
+func distro() string {
+	f, err := os.Open("/etc/os-release")
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	return parseOSRelease(f)
+}
+
+func parseOSRelease(r io.Reader) string {
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line, "ID=") {
+			return strings.Trim(strings.TrimPrefix(line, "ID="), `"'`)
+		}
+	}
+	return ""
+}
+
+func libc(env map[string]string) string {
+	if distro() == "alpine" {
+		return "musl"
+	}
+	matches, _ := filepath.Glob("/lib/ld-musl-*.so.1")
+	if len(matches) > 0 {
+		return "musl"
+	}
+	if runtime.GOOS == "linux" {
+		return "glibc"
+	}
+	return ""
+}
+
+func loginShell(env map[string]string) string {
+	u, err := user.Current()
+	if err == nil {
+		if shell := passwdShell("/etc/passwd", u.Username); shell != "" {
+			return shell
+		}
+	}
+	if shell := env["SHELL"]; shell != "" {
+		return shell
+	}
+	if shell := os.Getenv("SHELL"); shell != "" {
+		return shell
+	}
+	return "/bin/sh"
+}
+
+func passwdShell(path, username string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	return parsePasswdShell(f, username)
+}
+
+func parsePasswdShell(r io.Reader, username string) string {
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		fields := strings.Split(sc.Text(), ":")
+		if len(fields) >= 7 && fields[0] == username {
+			return fields[6]
+		}
+	}
+	return ""
+}
