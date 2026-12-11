@@ -122,6 +122,10 @@ First-class adapters are planned for:
 - Shared libraries, desktop entries, icons, manual pages, shell completion,
   and systemd units
 
+The control language is Lua. Installers can embed helper shell scripts, binaries,
+templates, and data, and run any external tool as argv during installation.
+Shell scripts can also be installed as ordinary application files.
+
 The optional build pipeline delegates to the native toolchain (`cargo`, `npm`,
 `pip`, `make`, `cmake`, `gradle`, and so on) and runs only during
 `lsinst package` or `lsinst release`, never on the end user's machine.

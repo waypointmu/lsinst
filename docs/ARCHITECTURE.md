@@ -24,6 +24,8 @@ The runtime never runs pipeline steps and never needs an application toolchain.
 |---|---|
 | Script loader | Parse and validate `installer.lua`; reject actions during declaration |
 | Lua host | Sandboxed Lua 5.1, capability enforcement, budgets |
+| Asset store | Embeds, hashes, and extracts declared assets for `ctx:asset` |
+| Command runner | Runs argv commands as the invoking user with timeouts and output caps |
 | Lifecycle engine | Hooks, mode transitions, staging, atomic swap, rollback |
 | Front interface | Console, GUI, silent, test |
 | Launcher | Static binary that selects and starts a front |
@@ -74,6 +76,20 @@ FLTK widgets. The test front records answers for golden tests.
 - Instruction, memory, and wall-clock limits bound every hook.
 - All network, filesystem, process, and privilege operations are host methods.
 - Secrets are redacted from logs and errors.
+
+## Assets and external commands
+
+`installer.assets` declares files that travel with the installer: shell scripts,
+helper binaries, templates, or data. In `run` mode they resolve relative to the
+script; in a baked installer they are embedded, hashed, and extracted to a
+private temporary directory. These helpers are not installed unless an
+`install.files` action says so; installed scripts are ordinary recorded files.
+
+Lua invokes tools with `ctx:run{ argv = {...} }`. There is no shell-string API.
+A shell script is run by naming its interpreter in `argv`, for example
+`{ "/bin/sh", ctx:asset("scripts/pre-install.sh") }`. The command runner checks
+the exit status, enforces a timeout, bounds captured output, and runs as the
+invoking user.
 
 ## Lifecycle engine
 

@@ -16,6 +16,7 @@ preset table.
 | Adapter | Payload | User install | Global install |
 |---|---|---|---|
 | `binary` | archive, binary, files | selected bin directory, completion, man | `/usr/local/bin` or native package |
+| `files` | files, dir, archive | explicit destinations | explicit destinations |
 | `python` | wheel, sdist, archive | venv under the data directory, wrapper in the bin directory | native package with Python runtime dependency |
 | `node` | archive, npm, dir | app under the data/opt directory, wrapper in the bin directory | `/opt/<id>` or native package |
 | `electron` | archive, dir, AppImage | bundled app under `opt`, desktop entry | `/opt/<id>` or native package |
@@ -48,6 +49,25 @@ install = {
   instead of modifying system-wide loader configuration.
 - Global native packages should use the distribution's shared-library dependency
   mechanisms where available.
+
+## `files`
+
+```lua
+install = {
+  files = {
+    { from = "scripts/maintenance.sh", to = "share/app/maintenance.sh", mode = "0755" },
+    { from = "data/default.conf", to = "share/app/default.conf" },
+    { from = "licenses/NOTICE", to = "share/doc/app/NOTICE" },
+  },
+}
+```
+
+- Installs arbitrary files or directories at explicit destinations.
+- Destinations are relative to a purpose directory (`bin`, `lib`, `data`,
+  `config`, `state`, `cache`, `opt`) or absolute within the selected prefix.
+- The installed files are recorded and removed on uninstall.
+- Use `installer.assets` for files the installer itself runs; use `files` for
+  files the application receives.
 
 ## `python`
 

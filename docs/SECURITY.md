@@ -93,6 +93,24 @@ from sources they trust, and GUI fronts should show the publisher and source.
   line and records the failure; installation continues.
 - Uninstall removes only the managed block and leaves user edits alone.
 
+## External commands and embedded scripts
+
+- External commands use argv arrays. Shell strings, interpolation, and `eval`
+  are forbidden.
+- A shell script is invoked through an explicit interpreter or a shebang. The
+  interpreter must be present or the step fails with advice.
+- Embedded assets are hashed in a baked installer and extracted to a private
+  temporary directory.
+- A script fetched at runtime must be verified like any other artifact.
+- Commands run as the invoking user. Privileged steps use the explicit elevation
+  helper and never run the Lua interpreter as root.
+- Timeouts and output caps are enforced. A nonzero exit status aborts the step
+  unless the script explicitly allows failure.
+- Shell scripts are trusted installer content. Review them before baking or
+  publishing an installer.
+- Do not pass secrets through argv or environment variables; logs redact
+  sensitive values.
+
 ## Records and integrity
 
 - Records are written atomically with a temporary file and rename.

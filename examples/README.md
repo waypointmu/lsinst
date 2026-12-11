@@ -12,6 +12,7 @@ authoring model while the runtime is being implemented.
 | [electron-app](electron-app/installer.lua) | A bundled Electron application and runtime dependencies |
 | [java-app](java-app/installer.lua) | A JAR, JRE detection, and a wrapper |
 | [game-bundle](game-bundle/installer.lua) | A directory payload, launcher, saves, and graphics libraries |
+| [shell-helpers](shell-helpers/installer.lua) | Installer helper scripts versus scripts installed into the application |
 
 The scripts are not executed yet. They are contracts for the implementation and
 tests for the specification.

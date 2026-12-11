@@ -20,6 +20,15 @@ It orchestrates package managers for global installs and records ownership.
   or CI.
 - A baked installer never requires a compiler or application toolchain.
 
+## LSI is not a shell framework
+
+- Installer control flow is Lua.
+- Shell scripts can be embedded as assets and run as explicit external commands.
+- LSI does not interpret shell syntax, interpolate shell strings, or replace
+  `/bin/sh`.
+- Shell scripts that become part of the installed application are ordinary
+  installed files.
+
 ## LSI is not an application runtime
 
 - It does not launch or manage the application after installation.

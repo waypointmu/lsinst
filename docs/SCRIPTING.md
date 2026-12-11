@@ -170,6 +170,9 @@ install = {
   desktop = { file = "app.desktop", icon = "app.png" },
   service = { user = "app.service" },
   path = { dirs = { "bin" }, target = "auto" },
+  files = {
+    { from = "scripts/maintenance.sh", to = "share/app/maintenance.sh", mode = "0755" },
+  },
   env = { APP_HOME = "{prefix}/share/app" },
 }
 ```
@@ -274,6 +277,68 @@ Hook names: `probe`, `resolve`, `fetch`, `verify`, `pre_install`, `install`,
 
 Hooks must be idempotent and must fail closed.
 
+## Embedded assets and external commands
+
+The control language is Lua, but an installer can embed any file and run any
+external tool. Shell scripts are supported as assets run through an explicit
+interpreter.
+
+```lua
+installer.assets{
+  { path = "scripts/pre-install.sh", mode = "0755" },
+  { path = "scripts/post-install.sh", mode = "0755" },
+  { path = "data/default.conf" },
+}
+
+installer.on("pre_install", function(ctx)
+  ctx:run{
+    argv = { "/bin/sh", ctx:asset("scripts/pre-install.sh") },
+    capability = "process",
+    timeout = "30s",
+  }
+end)
+```
+
+Rules:
+
+- `ctx:asset(name)` returns the absolute path to an embedded asset.
+- Assets can be scripts, binaries, templates, or data files.
+- External commands are argv arrays. Never pass a shell string.
+- Run a shell script with `/bin/sh`, `/bin/bash`, or another declared tool, or
+  execute an asset that has a shebang and mode `0755`.
+- Declare the `process` capability.
+- A nonzero exit aborts unless `allow_failure = true`.
+- Commands run as the invoking user; use `ctx:elevate` for a privileged action.
+- `ctx:run` supports `workdir`, `env`, `stdin`, `timeout`, and `allow_failure`.
+- Assets fetched at runtime must be verified like any artifact.
+- The installer runtime does not require a shell for its own operation.
+
+### Installer helpers vs installed files
+
+A package maker may ship two kinds of scripts:
+
+| Kind | Declared with | Installed? |
+|---|---|---|
+| Installer helper | `installer.assets` and `ctx:asset` | No; extracted to a private temp directory and run by the installer |
+| Application file | `install.files` or an adapter | Yes; copied into the target layout |
+
+Example:
+
+```lua
+installer.assets{
+  { path = "scripts/pre-install.sh", mode = "0755" },
+}
+
+install = {
+  files = {
+    { from = "scripts/maintenance.sh", to = "share/app/maintenance.sh", mode = "0755" },
+  },
+}
+```
+
+The helper runs during installation. The maintenance script becomes part of the
+installed application and is removed on uninstall because it is recorded.
+
 ## Context
 
 `ctx.mode` is one of `install`, `upgrade`, `downgrade`, `repair`, `uninstall`,
@@ -287,11 +352,14 @@ Useful fields and methods:
 | `ctx.method` | Selected method |
 | `ctx.managed_by` | Package manager owner, or nil |
 | `ctx.prefix` | Install prefix |
-| `ctx.paths` | Resolved standard paths |
+| `ctx.layout` | Resolved layout kind |
+| `ctx.paths` | Resolved purpose directories |
+| `ctx.shell` / `ctx.path_profile` | Detected shell and profile for PATH integration |
 | `ctx.version` / `ctx.channel` | Target version and channel |
 | `ctx.previous` | Previous record during upgrade |
 | `ctx.front` | `console`, `gui`, `silent`, or `test` |
 | `ctx:log(level, message)` | Emit a log line |
+| `ctx:asset(name)` | Absolute path to an embedded asset |
 | `ctx:run(spec)` | Run an argv command |
 | `ctx:download(spec)` | Fetch and verify an artifact |
 | `ctx:unpack(spec)` | Extract into staging |
@@ -318,6 +386,8 @@ installer.pipeline{
 Rules:
 
 - `run` is an argv array, never a shell string.
+- To run a shell script, invoke the interpreter explicitly, for example
+  `{ run = { "/bin/sh", "scripts/build.sh" } }`.
 - `workdir` stays within the script directory or a declared checkout.
 - `outputs` must exist and are hashed.
 - `--offline` disables network access.

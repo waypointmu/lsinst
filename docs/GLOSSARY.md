@@ -7,6 +7,8 @@
 | **Bake** | Produce a self-contained installer from a script, optionally with payloads and a GUI front. |
 | **Channel** | A release filter: `stable`, `beta`, `alpha`, `newest`, or a script-defined pattern. |
 | **Component** | A selectable unit of installation within a product. |
+| **Installed file** | A file declared in an install action, copied into the target layout, and recorded for uninstall. |
+| **Installer asset** | A script, binary, template, or data file embedded with the installer and used by it; not installed unless an install action says so. |
 | **DESTDIR / staged** | An installation into a caller-specified root, used by CI and packaging. |
 | **Front** | The user interface: console, GUI, silent, or test. |
 | **Global scope** | An installation for every user; prefers native packages. |

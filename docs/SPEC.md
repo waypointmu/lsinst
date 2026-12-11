@@ -271,6 +271,61 @@ component's action; product hooks run once around the whole operation.
 A hook MUST be idempotent or MUST document why it is not. A hook that fails MUST
 abort the operation unless the script explicitly marks it non-fatal.
 
+### 5.6 Embedded assets and external commands
+
+LSI's control language is Lua. It can embed arbitrary files and run external
+tools, including shell scripts, at any lifecycle step. Shell is an optional tool,
+not a second control language.
+
+```lua
+installer.assets{
+  { path = "scripts/pre-install.sh", mode = "0755" },
+  { path = "scripts/post-install.sh", mode = "0755" },
+  { path = "data/default.conf" },
+}
+
+installer.on("pre_install", function(ctx)
+  ctx:run{
+    argv = { "/bin/sh", ctx:asset("scripts/pre-install.sh") },
+    capability = "process",
+    timeout = "30s",
+  }
+end)
+
+installer.component{
+  id = "app",
+  install = {
+    binary = { from = "app", to = "bin/app" },
+    files = {
+      { from = "scripts/maintenance.sh", to = "share/app/maintenance.sh", mode = "0755" },
+    },
+  },
+}
+```
+
+Installer assets are helper files used by the installer itself. They are not
+installed into the target unless an install action says so. Files that should be
+installed — maintenance scripts, wrappers, templates, data — are declared with
+the `files` install action or another adapter. A package maker may ship both in
+one installer.
+
+- Assets MAY be scripts, binaries, templates, or data files.
+- In `lsinst run`, assets resolve relative to the script directory. In a baked
+  installer, they are embedded, hashed, and extracted to a private temporary
+  directory with mode `0700`.
+- An asset downloaded at runtime MUST be verified like any other artifact.
+- `ctx:asset(name)` returns the absolute path to the asset.
+- External commands MUST use argv arrays. Shell strings and interpolation are
+  forbidden.
+- Running a shell script MUST use an explicit interpreter (`/bin/sh`,
+  `/bin/bash`, or another declared tool) or an executable asset with a shebang.
+- The `process` capability is REQUIRED.
+- A nonzero exit status MUST abort the step unless `allow_failure` is true.
+- The host MUST enforce a timeout and bound captured output.
+- Commands run as the invoking user. Privileged commands MUST use
+  `ctx:elevate`.
+- The runtime MUST NOT require a shell for its own operation.
+
 ---
 
 ## 6. Product and component model
@@ -390,6 +445,7 @@ adapters are defined:
 | Adapter | Purpose |
 |---|---|
 | `binary` | Install executables, completion, and manual pages. |
+| `files` | Install arbitrary files or directories with explicit destinations and modes. |
 | `python` | Create a virtual environment, install a wheel/sdist, install an entry wrapper. |
 | `node` | Install a Node application layout and wrapper. |
 | `electron` | Install a bundled Electron application and desktop integration. |
@@ -882,7 +938,9 @@ runtime installer.
 
 - Pipeline steps MUST run only for `lsinst package` and `lsinst release`.
 - A baked installer MUST NOT contain pipeline steps by default.
-- Steps MUST be argv arrays. Shell strings are forbidden.
+- Steps MUST be argv arrays. Shell strings are forbidden. To run a shell script,
+  invoke the interpreter explicitly, for example
+  `{ "run": { "/bin/sh", "scripts/build.sh" } }`.
 - `workdir` MUST be within the script directory or a declared source checkout.
 - `outputs` MUST exist after the steps and MUST be hashed and recorded.
 - `--offline` MUST prevent network access.
@@ -1006,6 +1064,10 @@ prompt.
 11. PATH integration MUST edit only user-owned profiles, use a marked atomic
     block, quote the directory safely, follow symlinks to their target, and
     MUST NOT run with elevated privileges.
+12. External commands and embedded scripts MUST use argv arrays, run as the
+    invoking user, and come from a verified installer or a verified artifact.
+    Output MUST be bounded and timeouts enforced. Shell scripts MUST be invoked
+    through an explicit interpreter or a shebang.
 
 ---
 
@@ -1100,6 +1162,7 @@ Context methods:
 |---|---|
 | `ctx:log(level, message)` | Emit a log line. |
 | `ctx:ui()` | Front-specific prompts. |
+| `ctx:asset(name)` | Return the absolute path to an embedded asset. |
 | `ctx:download(spec)` | Fetch and verify an artifact. |
 | `ctx:unpack(spec)` | Extract an archive into staging. |
 | `ctx:install_files(actions)` | Apply file and integration actions. |
@@ -1109,6 +1172,10 @@ Context methods:
 | `ctx:elevate(spec)` | Run one action with elevation. |
 | `ctx:advise_dependencies(list)` | Report missing dependencies and commands. |
 | `ctx:record()` | Read the current record. |
+
+`ctx:run` accepts `argv` (required), `workdir`, `env`, `stdin`, `timeout`,
+`allow_failure`, and `capability`. It runs the command as the invoking user and
+returns its exit status and captured output.
 
 ## Appendix C. Method precedence
 

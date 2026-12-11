@@ -33,7 +33,9 @@ installer.pipeline{
 
 ## Rules
 
-- `run` is an argv array. Shell strings are forbidden.
+- `run` is an argv array. Shell strings are forbidden. To run a shell script,
+  invoke the interpreter explicitly, for example
+  `{ run = { "/bin/sh", "scripts/build.sh" } }`.
 - `workdir` stays inside the script directory or a declared source checkout.
 - `outputs` must exist after the steps. They are hashed and recorded.
 - `env` may add variables for a step; secrets must not be written to logs.
@@ -99,6 +101,20 @@ installer.pipeline{
   outputs = { "build/app" },
 }
 ```
+
+### A shell build script
+
+```lua
+installer.pipeline{
+  steps = {
+    { run = { "/bin/sh", "scripts/build.sh" }, workdir = "." },
+  },
+  outputs = { "dist/app.tar.gz" },
+}
+```
+
+The script is an ordinary project file at authoring time. It is not embedded in a
+runtime installer unless the installer explicitly declares it as an asset.
 
 ## Outputs and provenance
 
