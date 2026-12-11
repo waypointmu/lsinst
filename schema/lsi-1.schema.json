@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://waypointmu.github.io/lsinst/lsi-1.schema.json",
+  "title": "LSI Record v1",
+  "type": "object",
+  "required": [
+    "format",
+    "app",
+    "name",
+    "version",
+    "scope",
+    "method",
+    "managed_by",
+    "update_policy",
+    "prefix",
+    "paths",
+    "components",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "format": { "const": "lsi-1" },
+    "app": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1 },
+    "scope": { "enum": ["user", "global", "staged"] },
+    "method": {
+      "enum": ["tar", "files", "deb", "rpm", "pacman", "apk", "appimage", "brew", "native"]
+    },
+    "managed_by": { "type": ["string", "null"] },
+    "update_policy": { "enum": ["self", "package_manager", "manual", "none"] },
+    "channel": { "type": "string" },
+    "prefix": { "type": "string" },
+    "layout": {
+      "enum": ["xdg", "home-bin", "opt", "fhs", "native", "staged", "custom"]
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string" },
+        "repo": { "type": "string" },
+        "tag": { "type": "string" },
+        "asset": { "type": "string" },
+        "sha256": { "type": "string" }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/component" }
+    },
+    "files": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/file_entry" }
+    },
+    "integration": {
+      "type": "object",
+      "properties": {
+        "desktop": { "type": "array", "items": { "type": "string" } },
+        "icons": { "type": "array", "items": { "type": "string" } },
+        "services": { "type": "array", "items": { "type": "string" } },
+        "path_entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/path_entry" }
+        },
+        "env": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "generator": { "type": "string" },
+    "previous": { "type": "object" }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "file_entry": {
+      "type": "object",
+      "required": ["type", "path"],
+      "properties": {
+        "type": { "enum": ["file", "symlink", "dir"] },
+        "path": { "type": "string" },
+        "target": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+        "mode": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "path_entry": {
+      "type": "object",
+      "required": ["dir", "status"],
+      "properties": {
+        "dir": { "type": "string" },
+        "shell": { "type": "string" },
+        "profile": { "type": "string" },
+        "marker": { "type": "string" },
+        "digest": { "type": "string" },
+        "created_file": { "type": "boolean" },
+        "backup": { "type": "string" },
+        "status": {
+          "enum": ["added", "already_present", "declined", "unsupported", "failed"]
+        }
+      }
+    }
+  }
+}

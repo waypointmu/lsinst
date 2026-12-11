@@ -29,8 +29,9 @@ follows it.
 
 ## Implementation
 
-There is no implementation in this repository yet. When code is added:
+The M0 foundation is in place. Current rules:
 
+- Build and test with `GOWORK=off` (the module is nested in the squat workspace).
 - The console runtime must build with `CGO_ENABLED=0`.
 - The GUI runtime may use cgo and go-fltk.
 - The runtime installer must never require an application toolchain.
@@ -38,6 +39,7 @@ There is no implementation in this repository yet. When code is added:
   receive raw `io` or `os` access.
 - Tests must cover offline operation, archive safety, checksum failure, and
   package-manager ownership.
+- New behavior updates the specification and its tests in the same change.
 
 ## Licensing
 

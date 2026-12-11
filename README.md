@@ -187,9 +187,10 @@ Read more: [CLI.md](docs/CLI.md) for commands and flags,
 
 ## Status
 
-The specification is being written first. This repository currently contains the
-normative specification, companion documents, and illustrative examples. No
-runtime implementation exists yet.
+The specification and development plan are in place. **M0** is implemented: the
+Go module, `lsinst` CLI skeleton, versioning, semantic versions, layout presets,
+and the `lsi-1` record with validation and atomic saves. CI builds and tests the
+foundation. The runtime installer and Lua host are next.
 
 ## Documentation
 
@@ -199,6 +200,7 @@ Start with [the specification](docs/SPEC.md), then read the
 | Document | Purpose |
 |---|---|
 | [SPEC.md](docs/SPEC.md) | Normative LSI 1.0 specification |
+| [DEVELOPMENT-PLAN.md](docs/DEVELOPMENT-PLAN.md) | Milestones, package breakdown, tests, and release criteria |
 | [COMPARISON.md](docs/COMPARISON.md) | LSI compared with NSIS, package managers, tarballs, and app formats |
 | [METHODS.md](docs/METHODS.md) | Scopes, layouts, methods, precedence, and ownership |
 | [PATH.md](docs/PATH.md) | Shell detection and reversible user PATH integration |
