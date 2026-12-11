@@ -151,11 +151,13 @@ User/password: abc / abc
 Port:          3389
 
 FreeRDP from this machine:
-  xfreerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore /size:1280x800 /dynamic-resolution +auto-reconnect
+  Linux:  xfreerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore /size:1280x800 /dynamic-resolution +auto-reconnect
+  macOS:  sdl-freerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore /size:1280x800 /dynamic-resolution +auto-reconnect
 
-macOS note: the Homebrew xfreerdp is an X11 client. Install XQuartz
-(\`brew install --cask xquartz\`, open it, then \`export DISPLAY=:0\`),
-or use Microsoft Remote Desktop with the same host/port/credentials.
+macOS note: use sdl-freerdp (shipped with the Homebrew freerdp formula); it
+needs no X11. If you prefer xfreerdp, launch XQuartz by full path
+(\`open /Applications/Utilities/XQuartz.app\`) and \`export DISPLAY=:0\`.
+Microsoft Remote Desktop works with the same host/port/credentials.
 
 Inside the RDP desktop, open a terminal and run:
 

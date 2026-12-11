@@ -52,12 +52,18 @@ test/wm/rdp.sh ubuntu-openbox
 FreeRDP connection:
 
 ```sh
+# Linux
 xfreerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore \
+  /size:1280x800 /dynamic-resolution +auto-reconnect
+
+# macOS
+sdl-freerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore \
   /size:1280x800 /dynamic-resolution +auto-reconnect
 ```
 
-macOS users need XQuartz for the Homebrew FreeRDP client, or Microsoft Remote
-Desktop.
+macOS users should use `sdl-freerdp`, which needs no X11. If using `xfreerdp`,
+launch XQuartz by full path (`open /Applications/Utilities/XQuartz.app`), then
+`export DISPLAY=:0`; XQuartz may require a logout/login after installation.
 
 ## Cleanup
 

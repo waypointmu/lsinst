@@ -38,13 +38,20 @@ The script:
 FreeRDP:
 
 ```sh
+# Linux
 xfreerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore \
+  /size:1280x800 /dynamic-resolution +auto-reconnect
+
+# macOS (no X11 needed)
+sdl-freerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore \
   /size:1280x800 /dynamic-resolution +auto-reconnect
 ```
 
-macOS note: the Homebrew `xfreerdp` is an X11 client. Install XQuartz
-(`brew install --cask xquartz`), open it, then `export DISPLAY=:0`; or use
-Microsoft Remote Desktop with the same host, port, and credentials.
+macOS note: `sdl-freerdp` ships with the Homebrew `freerdp` formula. If you use
+`xfreerdp`, launch XQuartz by full path
+(`open /Applications/Utilities/XQuartz.app`), then `export DISPLAY=:0`. XQuartz
+may ask you to log out and back in after installation. Microsoft Remote Desktop
+works with the same host, port, and credentials.
 
 If the Openbox desktop looks black, that is the empty desktop. Open a terminal
 from the Openbox menu, or run:
