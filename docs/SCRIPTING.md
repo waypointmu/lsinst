@@ -40,6 +40,9 @@ installer.component{
 installer.pages{ "welcome", "scope", "directory", "review", "progress", "finish" }
 ```
 
+Read more: [SPEC.md](SPEC.md), [METHODS.md](METHODS.md),
+[RELEASES.md](RELEASES.md), and [ADAPTERS.md](ADAPTERS.md).
+
 ## Metadata
 
 `installer.meta` identifies the product:
@@ -92,9 +95,11 @@ installer.layout{
 ```
 
 Presets: `xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, `custom`.
-Every directory can be overridden. CLI flags win over the script. See
-[METHODS.md](METHODS.md) for the preset table and [PATH.md](PATH.md) for PATH
-integration.
+Every directory can be overridden. CLI flags win over the script.
+
+Read more: [METHODS.md](METHODS.md#layout-presets) for the preset table,
+[PATH.md](PATH.md) for PATH integration, and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md) for runtime paths.
 
 ## Components
 
@@ -135,6 +140,8 @@ Components can depend on each other:
 installer.component{ id = "client", requires_components = { "libs" }, ... }
 ```
 
+Read more: [RELEASES.md](RELEASES.md) and [ADAPTERS.md](ADAPTERS.md).
+
 ## Sources and payloads
 
 ```lua
@@ -150,12 +157,17 @@ payload = { kind = "archive" }      -- archive, dir, files, binary, deb, rpm,
                                     -- pacman, apk, appimage, wheel, npm, jar, git
 ```
 
+Read more: [RELEASES.md](RELEASES.md) for sources and
+[ADAPTERS.md](ADAPTERS.md) for payload adapters.
+
 A local payload is useful for CI and tests:
 
 ```lua
 source = { provider = "path", path = "dist/artifact.tar.gz" }
 payload = { kind = "archive" }
 ```
+
+Read more: [RELEASES.md](RELEASES.md) for direct URL and path sources.
 
 ## Install actions
 
@@ -202,7 +214,9 @@ install = {
 }
 ```
 
-See [ADAPTERS.md](ADAPTERS.md) for the full catalog.
+Read more: [ADAPTERS.md](ADAPTERS.md) for the full catalog,
+[PATH.md](PATH.md) for PATH integration, and [METHODS.md](METHODS.md) for
+layouts.
 
 ## Application paths
 
@@ -230,6 +244,9 @@ LSI detects and advises. It prints the exact commands for the detected
 distribution. It does not install dependencies unless the script offers an
 explicit optional action and the user confirms it.
 
+Read more: [METHODS.md](METHODS.md#failure-behavior) and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md).
+
 ## Pages
 
 Pages are declarative identifiers:
@@ -250,6 +267,9 @@ installer.pages{
 
 The console, GUI, and silent fronts render the same pages. Flags and unattended
 mode may supply answers and skip pages.
+
+Read more: [SPEC.md](SPEC.md) section 5.4 and [CLI.md](CLI.md) for front
+selection.
 
 ## Hooks
 
@@ -277,6 +297,8 @@ Hook names: `probe`, `resolve`, `fetch`, `verify`, `pre_install`, `install`,
 
 Hooks must be idempotent and must fail closed.
 
+Read more: [SPEC.md](SPEC.md) section 12 and [UPGRADES.md](UPGRADES.md).
+
 ## Embedded assets and external commands
 
 The control language is Lua, but an installer can embed any file and run any
@@ -298,6 +320,10 @@ installer.on("pre_install", function(ctx)
   }
 end)
 ```
+
+Read more: [SPEC.md](SPEC.md) section 5.6,
+[SECURITY.md](SECURITY.md#external-commands-and-embedded-scripts), and
+[BUILD-PIPELINE.md](BUILD-PIPELINE.md).
 
 Rules:
 
@@ -342,6 +368,9 @@ install = {
 The helper runs during installation. The maintenance script becomes part of the
 installed application and is removed on uninstall because it is recorded.
 
+Read more: [ADAPTERS.md](ADAPTERS.md#files) and
+[UPGRADES.md](UPGRADES.md#path-integration-across-upgrades-and-uninstall).
+
 ## Context
 
 `ctx.mode` is one of `install`, `upgrade`, `downgrade`, `repair`, `uninstall`,
@@ -385,6 +414,9 @@ installer.pipeline{
   outputs = { "src/target/release/app", "ui/dist" },
 }
 ```
+
+Read more: [BUILD-PIPELINE.md](BUILD-PIPELINE.md) and
+[RELEASES.md](RELEASES.md).
 
 Rules:
 

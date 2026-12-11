@@ -16,6 +16,9 @@ lsinst package / release                    lsinst run
   lsinst build -> baked installer             write lsi-1 record
 ```
 
+Read more: [SPEC.md](SPEC.md) section 4.1 and
+[BUILD-PIPELINE.md](BUILD-PIPELINE.md).
+
 The runtime never runs pipeline steps and never needs an application toolchain.
 
 ## Components
@@ -64,6 +67,9 @@ Confirm()
 Progress(step, done)
 Message(level, text)
 ```
+
+Read more: [SPEC.md](SPEC.md) section 4.3,
+[SCRIPTING.md](SCRIPTING.md#pages), and [CLI.md](CLI.md#front-selection).
 
 The console front uses the terminal. The GUI front renders the same pages with
 FLTK widgets. The test front records answers for golden tests.
@@ -128,6 +134,8 @@ Asset(release, platform) -> Asset
 Checksums(release) -> map[string]string
 ```
 
+Read more: [RELEASES.md](RELEASES.md).
+
 The GitHub provider uses the API with an atom-feed fallback. Caching is keyed by
 origin and digest.
 
@@ -184,6 +192,8 @@ fetch → verify → stage → hooks → install/upgrade → integrate
 lsi-1 record + registry
 ```
 
+Read more: [SPEC.md](SPEC.md) section 12 and [UPGRADES.md](UPGRADES.md).
+
 ## Implementation layout (planned)
 
 ```
@@ -201,6 +211,8 @@ internal/nfpmx/        native package generation
 internal/detect/       distro and session detection
 lua/                   prelude and adapter modules
 ```
+
+Read more: [SPEC.md](SPEC.md) section 4 and [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Build constraints
 

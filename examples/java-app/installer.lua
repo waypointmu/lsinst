@@ -1,6 +1,8 @@
 -- Java app: a JAR installed with a JRE-checking wrapper.
 -- This example shows a Gradle pipeline, the java adapter, desktop integration,
 -- and a minimum JRE requirement.
+-- Read more: docs/ADAPTERS.md (java), docs/BUILD-PIPELINE.md (pipeline),
+-- docs/DEVELOPER-GUIDANCE.md (runtime paths).
 
 installer.meta{
   id = "com.example.javaapp",

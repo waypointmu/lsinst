@@ -162,6 +162,10 @@ installer.component{
 installer.pages{ "welcome", "scope", "directory", "review", "progress", "finish" }
 ```
 
+Read more: [SPEC.md](docs/SPEC.md), [SCRIPTING.md](docs/SCRIPTING.md),
+[METHODS.md](docs/METHODS.md), [PATH.md](docs/PATH.md), and
+[ADAPTERS.md](docs/ADAPTERS.md).
+
 ```sh
 # Run the installer from source (development)
 lsinst run installer.lua
@@ -176,6 +180,10 @@ lsinst package installer.lua --format tar,deb,rpm
 lsinst check --app com.example.hello
 lsinst update --app com.example.hello
 ```
+
+Read more: [CLI.md](docs/CLI.md) for commands and flags,
+[UPGRADES.md](docs/UPGRADES.md) for update behavior, and
+[RELEASES.md](docs/RELEASES.md) for release discovery.
 
 ## Status
 

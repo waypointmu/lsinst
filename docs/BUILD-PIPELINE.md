@@ -31,6 +31,9 @@ installer.pipeline{
 }
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md#optional-pipeline) and
+[SECURITY.md](SECURITY.md#external-commands-and-embedded-scripts).
+
 ## Rules
 
 - `run` is an argv array. Shell strings are forbidden. To run a shell script,
@@ -56,6 +59,9 @@ installer.pipeline{
 }
 ```
 
+Read more: [ADAPTERS.md](ADAPTERS.md#binary) and
+[SCRIPTING.md](SCRIPTING.md#components).
+
 ### Python
 
 ```lua
@@ -66,6 +72,8 @@ installer.pipeline{
   outputs = { "dist" },
 }
 ```
+
+Read more: [ADAPTERS.md](ADAPTERS.md#python).
 
 ### Node or Electron
 
@@ -79,6 +87,8 @@ installer.pipeline{
 }
 ```
 
+Read more: [ADAPTERS.md](ADAPTERS.md#node-and-electron).
+
 ### Java
 
 ```lua
@@ -89,6 +99,8 @@ installer.pipeline{
   outputs = { "build/libs/app.jar" },
 }
 ```
+
+Read more: [ADAPTERS.md](ADAPTERS.md#java).
 
 ### C or C++
 
@@ -101,6 +113,9 @@ installer.pipeline{
   outputs = { "build/app" },
 }
 ```
+
+Read more: [ADAPTERS.md](ADAPTERS.md#libs) and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
 
 ### A shell build script
 
@@ -115,6 +130,9 @@ installer.pipeline{
 
 The script is an ordinary project file at authoring time. It is not embedded in a
 runtime installer unless the installer explicitly declares it as an asset.
+
+Read more: [SCRIPTING.md](SCRIPTING.md#embedded-assets-and-external-commands)
+and [SECURITY.md](SECURITY.md#external-commands-and-embedded-scripts).
 
 ## Outputs and provenance
 
@@ -144,6 +162,8 @@ steps:
   - run: lsinst build installer.lua -o dist/Setup
   - run: lsinst release installer.lua
 ```
+
+Read more: [CLI.md](CLI.md) and [RELEASES.md](RELEASES.md).
 
 `lsinst release` is the convenience path: pipeline, packages, installer, and
 checksums.

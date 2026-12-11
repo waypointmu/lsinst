@@ -27,6 +27,8 @@ explicit policy
   else                           -> manual
 ```
 
+Read more: [SPEC.md](SPEC.md) section 13 and [METHODS.md](METHODS.md).
+
 A package-managed copy can never be `self`. A user tarball install is `self`. A
 global `/usr/local` file install defaults to `manual` because replacing it
 requires elevation and is not an unattended operation.
@@ -48,6 +50,8 @@ lsinst check --app com.example.app
 lsinst check --app com.example.app --json
 ```
 
+Read more: [CLI.md](CLI.md) and [RELEASES.md](RELEASES.md).
+
 ```json
 {
   "app": "com.example.app",
@@ -58,6 +62,8 @@ lsinst check --app com.example.app --json
   "action": "lsinst update --app com.example.app"
 }
 ```
+
+Read more: [CLI.md](CLI.md) and [RELEASES.md](RELEASES.md).
 
 ## Applying a self-update
 
@@ -134,6 +140,8 @@ installer.on("migrate", function(ctx)
   end
 end)
 ```
+
+Read more: [SCRIPTING.md](SCRIPTING.md#hooks) and [SPEC.md](SPEC.md) section 12.
 
 Rules:
 

@@ -1,6 +1,8 @@
 -- WaypointMU Client: a GUI application installed in the XDG layout.
 -- This example shows desktop integration, icon installation, distro-specific
 -- runtime requirements, and a components page for a product.
+-- Read more: docs/METHODS.md (xdg layout), docs/ADAPTERS.md (desktop/icons),
+-- docs/DEVELOPER-GUIDANCE.md (runtime config paths).
 
 installer.meta{
   id = "org.waypointmu.client",

@@ -16,6 +16,9 @@ source = {
 }
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md#sources-and-payloads),
+[METHODS.md](METHODS.md), and [CLI.md](CLI.md).
+
 The provider:
 
 1. Reads the repository's releases.
@@ -70,6 +73,9 @@ asset = function(release)
   return "app-" .. release.version .. "-linux-" .. release.arch .. ".tar.gz"
 end
 ```
+
+Read more: [SPEC.md](SPEC.md) section 7.3 and
+[SCRIPTING.md](SCRIPTING.md#sources-and-payloads).
 
 If no asset matches, the installer MUST fail and list the available assets.
 

@@ -111,6 +111,10 @@ lsinst record --app com.example.app
 lsinst doctor installer.lua --json
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md) for the script,
+[PATH.md](PATH.md) for PATH behavior, and [UPGRADES.md](UPGRADES.md) for
+check/update/rollback.
+
 ## Machine-readable output
 
 `--json` emits a stable object for scripting:
@@ -126,6 +130,8 @@ lsinst doctor installer.lua --json
 }
 ```
 
+Read more: [UPGRADES.md](UPGRADES.md) and [RELEASES.md](RELEASES.md).
+
 Errors with `--json` include:
 
 ```json
@@ -137,6 +143,8 @@ Errors with `--json` include:
   }
 }
 ```
+
+Read more: [SECURITY.md](SECURITY.md) and [SPEC.md](SPEC.md) section 15.4.
 
 ## Environment
 
@@ -179,6 +187,8 @@ argument:
 ./WaypointMU-Setup --scope global --yes
 ./WaypointMU-Setup --dry-run --json
 ```
+
+Read more: [ARCHITECTURE.md](ARCHITECTURE.md) and [SPEC.md](SPEC.md) section 4.2.
 
 The baked installer resolves its own embedded script. Pipeline steps are never
 included by default.

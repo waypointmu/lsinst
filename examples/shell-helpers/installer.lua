@@ -1,6 +1,8 @@
 -- Shell helpers: installer helper scripts versus scripts installed into the app.
 -- This example shows embedded assets, key-or-path lookup, lifecycle hooks, and
 -- the files install action.
+-- Read more: docs/SPEC.md section 5.6, docs/SCRIPTING.md (assets/commands),
+-- docs/SECURITY.md (argv-only execution), docs/ADAPTERS.md (files).
 
 installer.meta{
   id = "com.example.shellhelpers",

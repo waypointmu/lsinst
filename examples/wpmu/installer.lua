@@ -1,6 +1,8 @@
 -- wpmu: a terminal application installed in the legacy ~/bin layout.
 -- This example shows a GitHub release source, a home-bin layout, manual pages,
 -- and reversible PATH integration.
+-- Read more: docs/METHODS.md (layouts), docs/PATH.md (PATH integration),
+-- docs/RELEASES.md (GitHub sources), docs/ADAPTERS.md (binary/man).
 
 installer.meta{
   -- Stable identifier used by the record and registry.

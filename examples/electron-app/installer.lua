@@ -1,6 +1,8 @@
 -- Electron app: a bundled desktop application under the opt layout.
 -- This example shows a Node build pipeline, the electron adapter, and the
 -- runtime libraries Electron expects on Linux.
+-- Read more: docs/ADAPTERS.md (electron), docs/METHODS.md (opt layout),
+-- docs/DEVELOPER-GUIDANCE.md (runtime paths).
 
 installer.meta{
   id = "com.example.electron",

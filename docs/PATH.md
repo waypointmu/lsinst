@@ -80,6 +80,9 @@ unset _lsinst_path
 # <<< lsinst path <<<
 ```
 
+Read more: [SPEC.md](SPEC.md) section 10.4 and
+[SECURITY.md](SECURITY.md#path-profile-editing).
+
 Fish:
 
 ```fish
@@ -90,6 +93,9 @@ end
 # <<< lsinst path <<<
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md#embedded-assets-and-external-commands)
+for command execution.
+
 csh/tcsh:
 
 ```csh
@@ -99,6 +105,10 @@ if ( ":$PATH:" !~ *":$HOME/.local/bin:"* ) then
 endif
 # <<< lsinst path <<<
 ```
+
+Read more: [SPEC.md](SPEC.md) section 10.4,
+[SCRIPTING.md](SCRIPTING.md#embedded-assets-and-external-commands), and
+[SECURITY.md](SECURITY.md#path-profile-editing).
 
 Rules:
 
@@ -145,6 +155,9 @@ Each change is recorded:
   ]
 }
 ```
+
+Read more: [SPEC.md](SPEC.md) section 11 and
+[UPGRADES.md](UPGRADES.md#path-integration-across-upgrades-and-uninstall).
 
 Uninstall removes only the managed block. If LSI created the file and it contains
 nothing else, it may remove the file. If the user edited the block, it is left in

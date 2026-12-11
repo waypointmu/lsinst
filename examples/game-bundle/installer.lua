@@ -1,6 +1,8 @@
 -- Game bundle: a directory payload installed under the opt layout.
 -- This example shows a large asset tree, a launcher, desktop integration, and
 -- graphics-library requirements.
+-- Read more: docs/ADAPTERS.md (assets/libs), docs/METHODS.md (opt layout),
+-- docs/DEVELOPER-GUIDANCE.md (data versus save paths).
 
 installer.meta{
   id = "com.example.game",

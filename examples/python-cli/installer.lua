@@ -1,6 +1,8 @@
 -- Python CLI: a wheel installed into a private virtual environment.
 -- This example shows an optional authoring pipeline, the python adapter, and a
 -- per-distro runtime requirement.
+-- Read more: docs/ADAPTERS.md (python), docs/BUILD-PIPELINE.md (pipeline),
+-- docs/SCRIPTING.md (authoring model).
 
 installer.meta{
   id = "com.example.pythoncli",

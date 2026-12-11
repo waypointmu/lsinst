@@ -43,6 +43,9 @@ install = {
 }
 ```
 
+Read more: [METHODS.md](METHODS.md#layout-presets) and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
+
 - Installs executable files with the recorded mode.
 - Adds a symlink or wrapper when a different command name is needed.
 - For bundled shared libraries, installs a wrapper that sets `LD_LIBRARY_PATH`
@@ -61,6 +64,9 @@ install = {
   },
 }
 ```
+
+Read more: [SCRIPTING.md](SCRIPTING.md#install-actions) and
+[UPGRADES.md](UPGRADES.md#path-integration-across-upgrades-and-uninstall).
 
 - Installs arbitrary files or directories at explicit destinations.
 - Destinations are relative to a purpose directory (`bin`, `lib`, `data`,
@@ -81,6 +87,9 @@ install = {
   },
 }
 ```
+
+Read more: [BUILD-PIPELINE.md](BUILD-PIPELINE.md) and
+[SCRIPTING.md](SCRIPTING.md#install-actions).
 
 - User scope: creates a virtual environment under the application data directory,
   installs the wheel or sdist, and writes a small wrapper into the selected bin
@@ -103,6 +112,9 @@ install = {
 }
 ```
 
+Read more: [METHODS.md](METHODS.md#layout-presets) and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
+
 - Node applications install their runtime layout under the application directory.
   A bundled Node runtime is an explicit component choice.
 - Electron applications ship their runtime. The adapter installs the app
@@ -119,6 +131,8 @@ install = {
   java = { jar = "app.jar", entry = "com.example.App", min_jre = "17" },
 }
 ```
+
+Read more: [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md).
 
 - Installs the JAR under the application data directory.
 - Writes a wrapper that locates a suitable JRE and runs `java -jar`.
@@ -137,6 +151,9 @@ install = {
 }
 ```
 
+Read more: [METHODS.md](METHODS.md#layout-presets) and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#1-directory-roles).
+
 - Installs a directory tree and a launcher.
 - Keeps read-only application data separate from user data and saves.
 - Supports large payloads through remote or embedded artifacts.
@@ -149,6 +166,8 @@ install = {
   libs = { dir = "lib", ldconfig = false },
 }
 ```
+
+Read more: [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#4-library-search-paths).
 
 - Installs shared libraries.
 - For user scope, prefers a wrapper with a private library path over global loader
@@ -165,6 +184,9 @@ install = {
 }
 ```
 
+Read more: [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#1-directory-roles) and
+[PATH.md](PATH.md).
+
 - Desktop files use an absolute `Exec` path unless the program is on PATH by
   design.
 - Icons go into `hicolor/<size>/apps`.
@@ -179,6 +201,8 @@ install = {
 }
 ```
 
+Read more: [SPEC.md](SPEC.md) section 10.5 and [SECURITY.md](SECURITY.md).
+
 - User services use `systemctl --user` and are enabled only when requested.
 - System services require global scope and are enabled only with explicit consent.
 - Uninstall stops and disables the unit before removing it.
@@ -191,6 +215,8 @@ install = {
   env = { APP_HOME = "{prefix}/share/app" },
 }
 ```
+
+Read more: [PATH.md](PATH.md) and [SECURITY.md](SECURITY.md#path-profile-editing).
 
 - Modifications are recorded and reversible.
 - Prefer application-private wrappers over editing shell startup files.
@@ -213,6 +239,9 @@ requires = {
   },
 }
 ```
+
+Read more: [METHODS.md](METHODS.md#failure-behavior) and
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md).
 
 The runtime reports:
 

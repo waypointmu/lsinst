@@ -54,6 +54,8 @@ $XDG_CACHE_HOME/<app>/                   caches
 $XDG_RUNTIME_DIR/<app>/                  sockets, locks, short-lived files
 ```
 
+Read more: [SPEC.md](SPEC.md) section 10 and [METHODS.md](METHODS.md#layout-presets).
+
 Rules:
 
 - Read every location in order and merge, or use the first that exists, but

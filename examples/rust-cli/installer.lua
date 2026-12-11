@@ -1,5 +1,7 @@
 -- Rust CLI: a compiled binary with manual pages and shell completion.
 -- This example shows a locked Cargo pipeline and a native binary install.
+-- Read more: docs/ADAPTERS.md (binary/man/completion),
+-- docs/BUILD-PIPELINE.md (pipeline), docs/SCRIPTING.md (authoring model).
 
 installer.meta{
   id = "com.example.rustcli",

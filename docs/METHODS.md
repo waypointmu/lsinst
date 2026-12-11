@@ -157,11 +157,16 @@ installer.component{
 }
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md), [PATH.md](PATH.md), and
+[RELEASES.md](RELEASES.md).
+
 The script normally leaves `method` as `auto`. It can force one:
 
 ```lua
 installer.component{ id = "wpmu", method = "tar", ... }
 ```
+
+Read more: [SCRIPTING.md](SCRIPTING.md#components).
 
 ## Global native preference
 
@@ -178,6 +183,8 @@ When the global method is `auto`:
 Published native packages are preferred because they participate in the
 distribution's ownership, dependency, and upgrade systems.
 
+Read more: [SPEC.md](SPEC.md) section 9.3 and [RELEASES.md](RELEASES.md).
+
 ## Method, layout, and ownership in the record
 
 The record stores the result, not the intention:
@@ -192,6 +199,8 @@ The record stores the result, not the intention:
 }
 ```
 
+Read more: [SPEC.md](SPEC.md) section 11 and [UPGRADES.md](UPGRADES.md).
+
 A user tarball install looks like:
 
 ```json
@@ -203,6 +212,8 @@ A user tarball install looks like:
   "update_policy": "self"
 }
 ```
+
+Read more: [SPEC.md](SPEC.md) section 11 and [PATH.md](PATH.md).
 
 A wpmu-style install looks like:
 
@@ -220,6 +231,8 @@ A wpmu-style install looks like:
   }
 }
 ```
+
+Read more: [SPEC.md](SPEC.md) section 11 and [UPGRADES.md](UPGRADES.md).
 
 An operator can inspect and change the policy only where the method allows it.
 A package-managed copy can never be switched to `self`.

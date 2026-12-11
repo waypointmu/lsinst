@@ -218,6 +218,9 @@ installer.layout{ kind = "xdg" }   -- optional; the user-scope default
 installer.component{ id = "app", source = {...}, payload = {...}, install = {...} }
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md) for the authoring model and
+[METHODS.md](METHODS.md) for layout presets.
+
 `installer.meta` fields:
 
 | Field | Required | Meaning |
@@ -303,6 +306,10 @@ installer.component{
 }
 ```
 
+Read more: [SCRIPTING.md](SCRIPTING.md#embedded-assets-and-external-commands),
+[SECURITY.md](SECURITY.md#external-commands-and-embedded-scripts), and
+[ADAPTERS.md](ADAPTERS.md#files).
+
 Installer assets are helper files used by the installer itself. They are not
 installed into the target unless an install action says so. Files that should be
 installed — maintenance scripts, wrappers, templates, data — are declared with
@@ -362,6 +369,9 @@ installer.component{
   update = { policy = "auto" },
 }
 ```
+
+Read more: [SCRIPTING.md](SCRIPTING.md#components),
+[RELEASES.md](RELEASES.md), and [ADAPTERS.md](ADAPTERS.md).
 
 Components are selectable. Dependencies between components are expressed with
 `requires_components`. The implementation MUST install selected components in
@@ -569,6 +579,9 @@ installer.layout{
 }
 ```
 
+Read more: [METHODS.md](METHODS.md#layout-presets) and
+[PATH.md](PATH.md) for PATH integration.
+
 | Field | Meaning |
 |---|---|
 | `kind` | `xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, or `custom`. |
@@ -762,6 +775,9 @@ canonical copy is above. The user state directory MAY be overridden with
   "generator": "lsinst 1.0.0"
 }
 ```
+
+Read more: [METHODS.md](METHODS.md#method-layout-and-ownership-in-the-record),
+[UPGRADES.md](UPGRADES.md), and [PATH.md](PATH.md) for the PATH fields.
 
 Fields:
 
@@ -963,6 +979,9 @@ installer.pipeline{
 }
 ```
 
+Read more: [BUILD-PIPELINE.md](BUILD-PIPELINE.md) and
+[SECURITY.md](SECURITY.md#external-commands-and-embedded-scripts).
+
 ---
 
 ## 15. CLI contract
@@ -1141,6 +1160,9 @@ loaded from an installer script are forbidden in LSI 1.0.
 }
 ```
 
+Read more: [SPEC.md](SPEC.md) section 11, [METHODS.md](METHODS.md#method-layout-and-ownership-in-the-record),
+and [UPGRADES.md](UPGRADES.md).
+
 ## Appendix B. Hook context
 
 | Field | Meaning |
@@ -1221,6 +1243,9 @@ installer.component{
 
 installer.pages{ "welcome", "scope", "directory", "review", "progress", "finish" }
 ```
+
+Read more: [SCRIPTING.md](SCRIPTING.md), [ADAPTERS.md](ADAPTERS.md), and
+[METHODS.md](METHODS.md).
 
 ## Appendix F. Informative developer guidance
 
