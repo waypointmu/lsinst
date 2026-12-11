@@ -3,6 +3,13 @@ set -euo pipefail
 
 release=/opt/e2e/release
 installer=/opt/e2e/installer.lua
+root_mode=${E2E_ROOT:-0}
+if [ "$root_mode" = 1 ]; then
+  test_home=/root
+else
+  test_home=/home/test
+fi
+test_shell=${E2E_SHELL:-/bin/bash}
 
 rm -rf "$release" "$installer"
 mkdir -p "$release"
@@ -53,11 +60,15 @@ installer.pages{ "welcome" }
 LUA
 chmod 0644 "$installer"
 
-rm -rf /home/test/.profile /home/test/.bash_profile /home/test/.bash_login
-rm -rf /home/test/.local /home/test/.config /home/test/.cache
+rm -f "$test_home/.profile" "$test_home/.bash_profile" "$test_home/.bash_login" "$test_home/.zprofile"
+rm -rf "$test_home/.local" "$test_home/.config" "$test_home/.cache"
 
 as_test() {
-  runuser -u test -- env HOME=/home/test PATH=/usr/local/bin:/usr/bin:/bin SHELL=/bin/bash "$@"
+  if [ "$root_mode" = 1 ]; then
+    env HOME="$test_home" PATH=/usr/local/bin:/usr/bin:/bin SHELL="$test_shell" "$@"
+  else
+    runuser -u test -- env HOME="$test_home" PATH=/usr/local/bin:/usr/bin:/bin SHELL="$test_shell" "$@"
+  fi
 }
 
 as_root() {
@@ -70,20 +81,20 @@ as_test lsinst doctor --json "$installer" | grep -q '"kind": "xdg"'
 
 echo "== user install =="
 as_test lsinst run --yes --front silent "$installer"
-test -x /home/test/.local/bin/app
-test -f /home/test/.local/share/app/maintenance.sh
-test -f /home/test/.local/state/lsinst/records/com.example.app.json
-grep -q "lsinst path" /home/test/.profile
-as_test /home/test/.local/bin/app | grep -q hello
+test -x "$test_home/.local/bin/app"
+test -f "$test_home/.local/share/app/maintenance.sh"
+test -f "$test_home/.local/state/lsinst/records/com.example.app.json"
+grep -q "lsinst path" "$test_home/.profile"
+as_test "$test_home/.local/bin/app" | grep -q hello
 as_test lsinst record --app com.example.app --json | grep -q '"version": "1.0.0"'
 as_test lsinst list --json | grep -q 'com.example.app'
 
 echo "== user uninstall =="
 as_test lsinst uninstall --app com.example.app --yes --front silent
-test ! -e /home/test/.local/bin/app
-test ! -e /home/test/.local/share/app/maintenance.sh
-test ! -e /home/test/.local/state/lsinst/records/com.example.app.json
-if grep -q "lsinst path" /home/test/.profile 2>/dev/null; then
+test ! -e "$test_home/.local/bin/app"
+test ! -e "$test_home/.local/share/app/maintenance.sh"
+test ! -e "$test_home/.local/state/lsinst/records/com.example.app.json"
+if grep -q "lsinst path" "$test_home/.profile" 2>/dev/null; then
   echo "PATH block was not removed" >&2
   exit 1
 fi

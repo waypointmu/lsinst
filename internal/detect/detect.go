@@ -24,6 +24,8 @@ type Environment struct {
 	Shell          string
 	PackageManager string
 	Interactive    bool
+	Session        Session
+	GUI            bool
 	Path           []string
 }
 
@@ -54,6 +56,8 @@ func Current(env map[string]string) Environment {
 		Shell:          loginShell(env),
 		PackageManager: packageManager(),
 		Interactive:    isTerminal(os.Stdin),
+		Session:        SessionKind(env),
+		GUI:            HasGUI(env),
 		Path:           filepath.SplitList(env["PATH"]),
 	}
 }

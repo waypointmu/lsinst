@@ -258,6 +258,8 @@ func runDoctor(args []string, cfg Config) int {
 		"shell":           env.Shell,
 		"package_manager": env.PackageManager,
 		"interactive":     env.Interactive,
+		"session":         env.Session,
+		"gui":             env.GUI,
 		"home":            env.UserHome,
 		"state":           env.StateBase,
 		"cache":           env.CacheBase,
@@ -271,6 +273,7 @@ func runDoctor(args []string, cfg Config) int {
 	}
 	fmt.Fprintf(cfg.Stdout, "OS: %s/%s (%s)\n", env.OS, env.Arch, env.Distro)
 	fmt.Fprintf(cfg.Stdout, "Shell: %s\n", env.Shell)
+	fmt.Fprintf(cfg.Stdout, "Session: %s (GUI: %v)\n", env.Session, env.GUI)
 	fmt.Fprintf(cfg.Stdout, "Package manager: %s\n", fallback(env.PackageManager, "none"))
 	fmt.Fprintf(cfg.Stdout, "Layout: %s\n", lay.Kind)
 	fmt.Fprintf(cfg.Stdout, "Bin: %s%s\n", lay.Bin, pathNote(env.HasPath(lay.Bin)))

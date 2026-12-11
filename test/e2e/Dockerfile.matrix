@@ -1,0 +1,41 @@
+ARG BASE=debian:bookworm-slim
+
+FROM golang:1.27-bookworm AS build
+
+WORKDIR /src
+ENV GOWORK=off CGO_ENABLED=0
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -trimpath -o /out/lsinst ./cmd/lsinst
+
+FROM ${BASE}
+
+ARG DISTRO=debian
+
+RUN set -eux; \
+    case "$DISTRO" in \
+      debian|ubuntu) \
+        apt-get update; \
+        apt-get install -y --no-install-recommends bash ca-certificates coreutils gzip tar; \
+        rm -rf /var/lib/apt/lists/* ;; \
+      fedora) \
+        dnf install -y bash ca-certificates coreutils gzip tar; \
+        dnf clean all ;; \
+      arch) \
+        pacman-key --init; \
+        pacman-key --populate archlinux; \
+        pacman -Sy --noconfirm bash ca-certificates coreutils gzip tar; \
+        rm -rf /var/cache/pacman/pkg/* ;; \
+      alpine) \
+        apk add --no-cache bash ca-certificates coreutils gzip tar ;; \
+      *) echo "unknown distro $DISTRO"; exit 1 ;; \
+    esac
+
+COPY --from=build /out/lsinst /usr/local/bin/lsinst
+COPY test/e2e/run.sh /usr/local/bin/run-e2e
+RUN chmod 0755 /usr/local/bin/run-e2e
+
+ENV E2E_ROOT=1
+
+ENTRYPOINT ["/usr/local/bin/run-e2e"]

@@ -1,0 +1,28 @@
+package detect
+
+import "testing"
+
+func TestSessionKind(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want Session
+	}{
+		{"console", map[string]string{}, SessionConsole},
+		{"x11", map[string]string{"DISPLAY": ":0"}, SessionX11},
+		{"wayland", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, SessionWayland},
+		{"x11_type", map[string]string{"XDG_SESSION_TYPE": "x11"}, SessionX11},
+		{"wayland_type", map[string]string{"XDG_SESSION_TYPE": "wayland"}, SessionWayland},
+		{"both", map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}, SessionWayland},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SessionKind(tt.env); got != tt.want {
+				t.Fatalf("SessionKind = %q, want %q", got, tt.want)
+			}
+			if got := HasGUI(tt.env); got != (tt.want != SessionConsole) {
+				t.Fatalf("HasGUI = %v", got)
+			}
+		})
+	}
+}
