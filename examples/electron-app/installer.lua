@@ -1,3 +1,7 @@
+-- Electron app: a bundled desktop application under the opt layout.
+-- This example shows a Node build pipeline, the electron adapter, and the
+-- runtime libraries Electron expects on Linux.
+
 installer.meta{
   id = "com.example.electron",
   short = "electron-app",
@@ -5,9 +9,11 @@ installer.meta{
   version = "1.0.0",
   license = "MIT",
   homepage = "https://example.com/electron-app",
+  -- No package-manager capability here: the user install is self-contained.
   capabilities = { "network", "filesystem", "process" },
 }
 
+-- Authoring-only build. The app and its assets are prepared before packaging.
 installer.pipeline{
   steps = {
     { run = { "npm", "ci" }, workdir = "app" },
@@ -16,12 +22,15 @@ installer.pipeline{
   outputs = { "app/dist" },
 }
 
+-- Self-contained apps keep their tree under ~/.local/opt/<app> and put a small
+-- wrapper in the bin directory.
 installer.layout{ kind = "opt" }
 
 installer.component{
   id = "app",
   title = "Desktop application",
   default = true,
+
   source = {
     provider = "github",
     repo = "example/electron-app",
@@ -29,8 +38,13 @@ installer.component{
     asset = "electron-app-{version}-linux-{arch}.tar.gz",
     checksums = "SHA256SUMS",
   },
+
   payload = { kind = "archive" },
+
   install = {
+    -- The adapter installs the app tree, a launcher, a desktop entry, and icons.
+    -- Electron ships its own runtime; only Linux integration libraries are
+    -- external.
     electron = {
       app_dir = "app",
       executable = "electron-app",
@@ -38,6 +52,8 @@ installer.component{
       icon = "electron-app.png",
     },
   },
+
+  -- Detect and advise; never install these silently.
   requires = {
     packages = {
       debian = { "libgtk-3-0", "libnss3", "libasound2", "libgbm1" },
@@ -46,6 +62,7 @@ installer.component{
       alpine = { "gtk+3.0", "nss", "alsa-lib", "mesa-gbm" },
     },
   },
+
   update = { policy = "auto" },
 }
 
