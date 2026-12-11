@@ -40,6 +40,7 @@ LSI gives one script and one record for all of them.
 |---|---|---|---|
 | **NSIS** | Scriptable Windows installer, wizard pages, bundled payloads | Linux, userland/global methods, native packages, GitHub discovery | LSI is the Linux equivalent with a Lua lifecycle |
 | **`install.sh`** | Simple, universal, no dependencies | No standard record, upgrade, rollback, integration, or method choice | LSI can replace or wrap it |
+| **Tino Wizard** | GUI/Tkinter wizard, single self-extracting executable, `/opt` and `/usr/local`, `.desktop` validation | GUI project tool, not a Lua lifecycle; no userland-first layouts, native package ownership, or GitHub release awareness | LSI covers those and adopts desktop validation |
 | **`dpkg` / `rpm`** | System ownership, dependencies, distro upgrades | Userland installs, cross-distro behavior, developer app discovery | LSI prefers them for global installs and never overwrites them |
 | **`pacman` / `apk`** | Native ownership on Arch/Alpine | Same as above | Same as above |
 | **Homebrew** | Easy recipes, user-managed installs | Not distro-native; limited Linux integration | LSI can use it where present but prefers distro packages globally |

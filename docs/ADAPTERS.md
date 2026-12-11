@@ -189,6 +189,14 @@ Read more: [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md#1-directory-roles) and
 
 - Desktop files use an absolute `Exec` path unless the program is on PATH by
   design.
+- Trailing `Exec` arguments and field codes (`%U`, `%F`, `%u`, `%f`) are
+  preserved when the program path is rewritten.
+- Desktop files are validated for the required keys and, when available, with
+  `desktop-file-validate`. An invalid file fails installation.
+- Desktop entries are read by desktop environments, application launchers, and
+  file managers, not by window managers themselves. Bare WMs such as i3, sway,
+  openbox, or fluxbox need a launcher (`dex`, `gtk-launch`, `gio launch`,
+  rofi/wofi) or a key binding to use them.
 - Icons go into `hicolor/<size>/apps`.
 - `update-desktop-database`, `gtk-update-icon-cache`, and
   `update-mime-database` run when present; their absence is not fatal.

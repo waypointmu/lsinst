@@ -20,7 +20,29 @@ These are recommendations, not LSI-enforced behavior.
 Installations MUST NOT write user configuration, state, or cache into the
 install prefix. The prefix is read-only in the ideal case.
 
-## 2. Configuration search order
+## 2. Desktop entries
+
+Desktop entries are freedesktop `.desktop` files, not a window-manager feature.
+
+- Desktop environments and launchers read them: GNOME Shell, KDE Plasma, XFCE,
+  MATE, Cinnamon, LXQt, Budgie, and others.
+- File managers can launch them: Nautilus, Dolphin, Thunar, PCManFM, Nemo.
+- Launchers can read them: rofi, wofi, ulauncher, Albert, Plank, and
+  `j4-dmenu-desktop`.
+- Bare window managers such as i3, sway, openbox, fluxbox, and bspwm do not
+  launch desktop files directly. Use `dex`, `gtk-launch`, `gio launch`, a
+  launcher, or a key binding to the absolute executable.
+
+Rules:
+
+- Use `Type=Application`, `Name`, and `Exec`.
+- Use an absolute `Exec` path for user installs.
+- Preserve file and URL field codes: `%f`, `%F`, `%u`, `%U`.
+- Put icons in `hicolor/<size>/apps` under `$XDG_DATA_HOME` or `/usr/share`.
+- Validate with `desktop-file-validate` during packaging and installation.
+- Do not rely on a window manager to provide a menu.
+
+## 3. Configuration search order
 
 Use this precedence, highest first:
 
@@ -72,7 +94,7 @@ Rules:
 - Put secrets in the OS keyring, not in a world-readable config file. If a secret
   must be stored, use mode `0600`.
 
-## 3. Legacy and app-specific homes
+## 4. Legacy and app-specific homes
 
 Some applications already use a dedicated home such as `~/.wpmu`. That is valid
 and fully supported by the `home-bin` layout.
@@ -85,7 +107,7 @@ When an application moves to XDG paths:
 - Offer a migration during install or upgrade, and record what was moved.
 - Keep the old path readable for at least one release cycle.
 
-## 4. Library search paths
+## 5. Library search paths
 
 ### Application-private libraries
 
@@ -131,7 +153,7 @@ Rules:
 | Java | Pass the JAR and classpath explicitly in the wrapper; do not rely on `CLASSPATH`. |
 | Go/Rust/C/C++ | Use `$ORIGIN`-relative libraries or a private loader wrapper. |
 
-## 5. Environment variables
+## 6. Environment variables
 
 Respect these variables when present:
 
@@ -145,7 +167,7 @@ Application-specific overrides are useful, but document them and give them a
 clear precedence. Do not read arbitrary environment variables as paths without
 validation.
 
-## 6. Installer implications
+## 7. Installer implications
 
 The installer should:
 
@@ -165,7 +187,7 @@ The application should:
 - expose a diagnostic command or log line that prints the resolved config,
   data, state, and plugin paths.
 
-## 7. Checklist for application authors
+## 8. Checklist for application authors
 
 - [ ] Configuration resolves from XDG variables with documented precedence.
 - [ ] No configuration or state is written into the install prefix.
@@ -174,11 +196,11 @@ The application should:
 - [ ] Secrets go to the keyring or a `0600` file.
 - [ ] Private libraries use `RPATH` or a wrapper, not global `LD_LIBRARY_PATH`.
 - [ ] Plugins have a documented search order and validation.
-- [ ] Desktop entries and services use absolute paths.
+- [ ] Desktop entries use absolute paths, preserve field codes, and validate.
 - [ ] A diagnostic command prints every resolved path.
 - [ ] Uninstall leaves user data and configuration alone.
 
-## 8. Anti-patterns
+## 9. Anti-patterns
 
 - Writing config next to the binary in `/usr`.
 - Writing into `$HOME` without respecting `XDG_*`.

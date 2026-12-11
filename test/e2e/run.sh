@@ -22,8 +22,16 @@ cat > "$release/maintenance.sh" <<'SH'
 #!/bin/sh
 echo maintenance
 SH
+cat > "$release/app.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test App
+Exec=app %U
+Icon=app
+Categories=Utility;
+DESKTOP
 chmod 0755 "$release/app" "$release/maintenance.sh"
-tar -C "$release" -czf "$release/app.tar.gz" app maintenance.sh
+tar -C "$release" -czf "$release/app.tar.gz" app maintenance.sh app.desktop
 (cd "$release" && sha256sum app.tar.gz > SHA256SUMS)
 chmod -R a+rX "$release"
 
@@ -52,6 +60,7 @@ installer.component{
     files = {
       { from = "maintenance.sh", to = "share/app/maintenance.sh", mode = "0755" },
     },
+    desktop = { file = "app.desktop" },
     path = { dirs = { "bin" }, target = "login" },
   },
 }
@@ -83,6 +92,8 @@ echo "== user install =="
 as_test lsinst run --yes --front silent "$installer"
 test -x "$test_home/.local/bin/app"
 test -f "$test_home/.local/share/app/maintenance.sh"
+test -f "$test_home/.local/share/applications/app.desktop"
+grep -q "Exec=$test_home/.local/bin/app %U" "$test_home/.local/share/applications/app.desktop"
 test -f "$test_home/.local/state/lsinst/records/com.example.app.json"
 grep -q "lsinst path" "$test_home/.profile"
 as_test "$test_home/.local/bin/app" | grep -q hello
@@ -93,6 +104,7 @@ echo "== user uninstall =="
 as_test lsinst uninstall --app com.example.app --yes --front silent
 test ! -e "$test_home/.local/bin/app"
 test ! -e "$test_home/.local/share/app/maintenance.sh"
+test ! -e "$test_home/.local/share/applications/app.desktop"
 test ! -e "$test_home/.local/state/lsinst/records/com.example.app.json"
 if grep -q "lsinst path" "$test_home/.profile" 2>/dev/null; then
   echo "PATH block was not removed" >&2
@@ -103,12 +115,15 @@ echo "== global install =="
 as_root lsinst run --scope global --method files --prefix /usr/local --yes --front silent "$installer"
 test -x /usr/local/bin/app
 test -f /usr/local/share/app/maintenance.sh
+test -f /usr/local/share/applications/app.desktop
+grep -q "Exec=/usr/local/bin/app %U" /usr/local/share/applications/app.desktop
 test -f /var/lib/lsinst/records/com.example.app.json
 
 echo "== global uninstall =="
 as_root lsinst uninstall --scope global --app com.example.app --yes --front silent
 test ! -e /usr/local/bin/app
 test ! -e /usr/local/share/app/maintenance.sh
+test ! -e /usr/local/share/applications/app.desktop
 test ! -e /var/lib/lsinst/records/com.example.app.json
 
 echo "E2E OK"

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/waypointmu/lsinst/internal/archive"
+	"github.com/waypointmu/lsinst/internal/desktop"
 	"github.com/waypointmu/lsinst/internal/detect"
 	"github.com/waypointmu/lsinst/internal/fetch"
 	"github.com/waypointmu/lsinst/internal/front"
@@ -816,15 +817,12 @@ func (e *Engine) installDesktop(plan *Plan, stage string) ([]record.FileEntry, [
 			return nil, nil, err
 		}
 	}
-	lines := strings.Split(string(data), "\n")
-	for i, line := range lines {
-		if strings.HasPrefix(line, "Exec=") {
-			lines[i] = "Exec=" + execPath
-		}
-	}
 	dst := filepath.Join(e.desktopDir(plan.Layout), filepath.Base(c.Install.Desktop.File))
-	desktopEntry, err := writeFileRecord(dst, []byte(strings.Join(lines, "\n")), 0o644)
+	desktopEntry, err := writeFileRecord(dst, []byte(desktop.ReplaceExec(string(data), execPath)), 0o644)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := desktop.ValidateFile(dst); err != nil {
 		return nil, nil, err
 	}
 	files := []record.FileEntry{desktopEntry}

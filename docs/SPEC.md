@@ -680,6 +680,11 @@ runtime MUST determine whether that directory is reachable on `PATH`.
 
 - Desktop files MUST set an absolute `Exec` path unless the program is on PATH
   by design.
+- Desktop files MUST have `Type=Application`, `Name`, and `Exec`. The runtime
+  MUST validate those keys and SHOULD run `desktop-file-validate` when it is
+  available. An invalid desktop file MUST fail installation.
+- When rewriting `Exec`, the runtime MUST preserve trailing arguments and field
+  codes such as `%U`, `%F`, `%u`, and `%f`.
 - Icon caches and desktop databases MUST be refreshed when their tools exist;
   missing tools MUST NOT fail installation.
 - Service installation MUST use `systemctl --user` for user scope and the system

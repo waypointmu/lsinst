@@ -10,6 +10,7 @@
 | **Component** | A selectable unit of installation within a product. |
 | **Installed file** | A file declared in an install action, copied into the target layout, and recorded for uninstall. |
 | **Installer asset** | A script, binary, template, or data file embedded with the installer and referenced by key or path; not installed unless an install action says so. |
+| **Desktop entry** | A freedesktop `.desktop` file read by desktop environments, launchers, and file managers, not by window managers directly. |
 | **DESTDIR / staged** | An installation into a caller-specified root, used by CI and packaging. |
 | **Front** | The user interface: console, GUI, silent, or test. |
 | **Global scope** | An installation for every user; prefers native packages. |
