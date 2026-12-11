@@ -285,14 +285,14 @@ interpreter.
 
 ```lua
 installer.assets{
-  { path = "scripts/pre-install.sh", mode = "0755" },
-  { path = "scripts/post-install.sh", mode = "0755" },
-  { path = "data/default.conf" },
+  { key = "pre-install-script", path = "scripts/pre-install.sh", mode = "0755" },
+  { key = "post-install-script", path = "scripts/post-install.sh", mode = "0755" },
+  { key = "default-config", path = "data/default.conf" },
 }
 
 installer.on("pre_install", function(ctx)
   ctx:run{
-    argv = { "/bin/sh", ctx:asset("scripts/pre-install.sh") },
+    argv = { "/bin/sh", ctx:asset("pre-install-script") },
     capability = "process",
     timeout = "30s",
   }
@@ -301,7 +301,10 @@ end)
 
 Rules:
 
-- `ctx:asset(name)` returns the absolute path to an embedded asset.
+- `key` is a stable, installer-local name. It should be unique and must not
+  contain `/`. If omitted, the asset path is the key.
+- `ctx:asset(name)` returns the absolute path to an embedded asset, matching an
+  exact key first, then an exact path.
 - Assets can be scripts, binaries, templates, or data files.
 - External commands are argv arrays. Never pass a shell string.
 - Run a shell script with `/bin/sh`, `/bin/bash`, or another declared tool, or
@@ -326,7 +329,7 @@ Example:
 
 ```lua
 installer.assets{
-  { path = "scripts/pre-install.sh", mode = "0755" },
+  { key = "pre-install-script", path = "scripts/pre-install.sh", mode = "0755" },
 }
 
 install = {
@@ -359,7 +362,7 @@ Useful fields and methods:
 | `ctx.previous` | Previous record during upgrade |
 | `ctx.front` | `console`, `gui`, `silent`, or `test` |
 | `ctx:log(level, message)` | Emit a log line |
-| `ctx:asset(name)` | Absolute path to an embedded asset |
+| `ctx:asset(name)` | Absolute path to an embedded asset, by key or path |
 | `ctx:run(spec)` | Run an argv command |
 | `ctx:download(spec)` | Fetch and verify an artifact |
 | `ctx:unpack(spec)` | Extract into staging |

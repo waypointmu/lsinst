@@ -279,14 +279,14 @@ not a second control language.
 
 ```lua
 installer.assets{
-  { path = "scripts/pre-install.sh", mode = "0755" },
-  { path = "scripts/post-install.sh", mode = "0755" },
-  { path = "data/default.conf" },
+  { key = "pre-install-script", path = "scripts/pre-install.sh", mode = "0755" },
+  { key = "post-install-script", path = "scripts/post-install.sh", mode = "0755" },
+  { key = "default-config", path = "data/default.conf" },
 }
 
 installer.on("pre_install", function(ctx)
   ctx:run{
-    argv = { "/bin/sh", ctx:asset("scripts/pre-install.sh") },
+    argv = { "/bin/sh", ctx:asset("pre-install-script") },
     capability = "process",
     timeout = "30s",
   }
@@ -314,7 +314,12 @@ one installer.
   installer, they are embedded, hashed, and extracted to a private temporary
   directory with mode `0700`.
 - An asset downloaded at runtime MUST be verified like any other artifact.
-- `ctx:asset(name)` returns the absolute path to the asset.
+- `key` SHOULD be provided and MUST be unique within the installer. It MUST NOT
+  contain `/`.
+- If `key` is omitted, the asset path is used as its key.
+- Asset paths SHOULD be unique within the installer.
+- `ctx:asset(name)` returns the absolute path to the asset. It matches an exact
+  key first, then an exact path.
 - External commands MUST use argv arrays. Shell strings and interpolation are
   forbidden.
 - Running a shell script MUST use an explicit interpreter (`/bin/sh`,
@@ -1162,7 +1167,7 @@ Context methods:
 |---|---|
 | `ctx:log(level, message)` | Emit a log line. |
 | `ctx:ui()` | Front-specific prompts. |
-| `ctx:asset(name)` | Return the absolute path to an embedded asset. |
+| `ctx:asset(name)` | Return the absolute path to an embedded asset, matched by key first, then by path. |
 | `ctx:download(spec)` | Fetch and verify an artifact. |
 | `ctx:unpack(spec)` | Extract an archive into staging. |
 | `ctx:install_files(actions)` | Apply file and integration actions. |

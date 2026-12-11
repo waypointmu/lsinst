@@ -66,8 +66,9 @@ install = {
 - Destinations are relative to a purpose directory (`bin`, `lib`, `data`,
   `config`, `state`, `cache`, `opt`) or absolute within the selected prefix.
 - The installed files are recorded and removed on uninstall.
-- Use `installer.assets` for files the installer itself runs; use `files` for
-  files the application receives.
+- Use `installer.assets` with a stable `key` for files the installer itself runs;
+  use `files` for files the application receives. `ctx:asset` accepts the key or
+  the path.
 
 ## `python`
 

@@ -11,13 +11,13 @@ installer.meta{
 installer.layout{ kind = "xdg" }
 
 installer.assets{
-  { path = "scripts/pre-install.sh", mode = "0755" },
-  { path = "scripts/post-install.sh", mode = "0755" },
+  { key = "pre-install-script", path = "scripts/pre-install.sh", mode = "0755" },
+  { key = "post-install-script", path = "scripts/post-install.sh", mode = "0755" },
 }
 
 installer.on("pre_install", function(ctx)
   ctx:run{
-    argv = { "/bin/sh", ctx:asset("scripts/pre-install.sh") },
+    argv = { "/bin/sh", ctx:asset("pre-install-script") },
     capability = "process",
     env = { APP_ID = "com.example.shellhelpers" },
     timeout = "30s",
