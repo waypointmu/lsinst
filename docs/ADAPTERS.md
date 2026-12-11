@@ -1,0 +1,212 @@
+# Polyglot adapters
+
+LSI installs applications regardless of the language that produced them. The core
+works with files, archives, and argv commands. Adapters turn a payload into the
+right layout and integration for a kind of application.
+
+Adapters are declarative or host-mediated. They never run shell strings, and they
+never install runtime dependencies automatically.
+
+## Catalog
+
+| Adapter | Payload | User install | Global install |
+|---|---|---|---|
+| `binary` | archive, binary, files | `~/.local/bin`, completion, man | `/usr/local/bin` or native package |
+| `python` | wheel, sdist, archive | venv under `~/.local/share/<id>`, wrapper in `~/.local/bin` | native package with Python runtime dependency |
+| `node` | archive, npm, dir | app under `~/.local/opt/<id>`, wrapper | `/opt/<id>` or native package |
+| `electron` | archive, dir, AppImage | bundled app under `~/.local/opt/<id>`, desktop entry | `/opt/<id>` or native package |
+| `java` | jar, archive | JAR under `~/.local/share/<id>`, JRE-checking wrapper | native package with JRE dependency |
+| `assets` | dir, archive | app tree plus launcher | `/opt/<id>` or native package |
+| `libs` | files, archive | bundled libs plus loader wrapper | `ldconfig` or native package |
+| `desktop` | file | applications menu entry | `/usr/share/applications` |
+| `icon` | files | hicolor icon directories | `/usr/share/icons` |
+| `man` | files | `~/.local/share/man` | `/usr/share/man` |
+| `completion` | files | shell completion directory | `/usr/share/bash-completion` and friends |
+| `service` | unit files | `systemctl --user` | system systemd unit |
+| `path` | n/a | reversible PATH entry | `/etc/profile.d` or package-provided |
+| `env` | n/a | reversible environment entry | `/etc/profile.d` or package-provided |
+| `mime` | files | `update-mime-database` | same system-wide |
+| `udev` | files | not typical | `/etc/udev/rules.d` |
+
+## `binary`
+
+```lua
+install = {
+  binary = { from = "app", to = "bin/app" },
+  man = { "app.1" },
+  completion = { bash = "completions/app.bash", zsh = "completions/_app" },
+}
+```
+
+- Installs executable files with the recorded mode.
+- Adds a symlink or wrapper when a different command name is needed.
+- For bundled shared libraries, installs a wrapper that sets `LD_LIBRARY_PATH`
+  instead of modifying system-wide loader configuration.
+- Global native packages should use the distribution's shared-library dependency
+  mechanisms where available.
+
+## `python`
+
+```lua
+install = {
+  python = {
+    package = "dist/app-1.0.0-py3-none-any.whl",
+    entry = "app",
+    min = "3.10",
+  },
+}
+```
+
+- User scope: creates a virtual environment under the application data directory,
+  installs the wheel or sdist, and writes a small wrapper into `~/.local/bin`.
+- Never installs into the system Python for user scope.
+- Global native packages declare a Python runtime dependency and install the
+  application under a private prefix with a wrapper.
+- Detects the interpreter and version; advises the distro package command.
+
+## `node` and `electron`
+
+```lua
+install = {
+  electron = {
+    app_dir = "app",
+    executable = "app",
+    desktop = "app.desktop",
+    icon = "app.png",
+  },
+}
+```
+
+- Node applications install their runtime layout under the application directory.
+  A bundled Node runtime is an explicit component choice.
+- Electron applications ship their runtime. The adapter installs the app
+  directory, desktop entry, icons, and a wrapper.
+- The adapter checks Linux user-namespace support and the Electron sandbox helper.
+  It must not silently disable the sandbox. If the sandbox cannot work, it reports
+  the issue and the available options.
+- Global packages install under `/opt/<id>` with a symlink or launcher.
+
+## `java`
+
+```lua
+install = {
+  java = { jar = "app.jar", entry = "com.example.App", min_jre = "17" },
+}
+```
+
+- Installs the JAR under the application data directory.
+- Writes a wrapper that locates a suitable JRE and runs `java -jar`.
+- Detects the Java version and advises the distro package command.
+- Bundling a JRE is an explicit component choice.
+
+## `assets` and game bundles
+
+```lua
+install = {
+  assets = {
+    dir = "game",
+    launcher = "game.sh",
+    data = "share/game",
+  },
+}
+```
+
+- Installs a directory tree and a launcher.
+- Keeps read-only application data separate from user data and saves.
+- Supports large payloads through remote or embedded artifacts.
+- Does not assume a particular engine.
+
+## `libs`
+
+```lua
+install = {
+  libs = { dir = "lib", ldconfig = false },
+}
+```
+
+- Installs shared libraries.
+- For user scope, prefers a wrapper with a private library path over global loader
+  configuration.
+- For global packages, lets the distribution handle `ldconfig` and shared-library
+  dependencies.
+
+## Desktop integration
+
+```lua
+install = {
+  desktop = { file = "app.desktop", icon = "app.png" },
+  icon = { sizes = { "16", "32", "48", "64", "128", "256", "512" } },
+}
+```
+
+- Desktop files use an absolute `Exec` path unless the program is on PATH by
+  design.
+- Icons go into `hicolor/<size>/apps`.
+- `update-desktop-database`, `gtk-update-icon-cache`, and
+  `update-mime-database` run when present; their absence is not fatal.
+
+## Services
+
+```lua
+install = {
+  service = { user = "app.service", system = nil },
+}
+```
+
+- User services use `systemctl --user` and are enabled only when requested.
+- System services require global scope and are enabled only with explicit consent.
+- Uninstall stops and disables the unit before removing it.
+
+## PATH and environment
+
+```lua
+install = {
+  path = { "bin" },
+  env = { APP_HOME = "{prefix}/share/app" },
+}
+```
+
+- Modifications are recorded and reversible.
+- Prefer application-private wrappers over editing shell startup files.
+- Global changes use `/etc/profile.d` only when the distribution's package does
+  not provide the entry.
+
+## Dependencies: detect and advise
+
+Adapters declare requirements:
+
+```lua
+requires = {
+  commands = { "python3>=3.10" },
+  libs = { "libgtk-3.so.0" },
+  packages = {
+    debian = { "python3", "libgtk-3-0" },
+    fedora = { "python3", "gtk3" },
+    arch = { "python", "gtk3" },
+    alpine = { "python3", "gtk+3.0" },
+  },
+}
+```
+
+The runtime reports:
+
+- what is missing;
+- why the component needs it;
+- the exact command for the detected distribution;
+- whether the installation can continue with reduced functionality.
+
+It does not install dependencies by default. A script may offer an explicit
+optional action, which requires confirmation.
+
+## Bundled runtimes
+
+Bundling is a component decision:
+
+- Electron always bundles its runtime.
+- A Python application may bundle an interpreter for a self-contained install.
+- A Java application may bundle a JRE.
+- A Node application may bundle Node.
+
+Bundled runtimes increase payload size and become the maintainer's responsibility
+for security updates. The adapter must record the bundled runtime version in the
+installation record.

@@ -1,0 +1,183 @@
+# LSI — Linux Scriptable Installer Manager
+
+**Install anywhere. Upgrade the same way. Script it once.**
+
+LSI is a scriptable installer compiler and runtime for Linux. It installs
+developer applications for a single user or for the whole machine, chooses the
+best available installation method for that target, and applies one scriptable
+upgrade model everywhere.
+
+The command is `lsinst`. An installer is written as `installer.lua`.
+
+## Why LSI exists
+
+Linux has excellent package managers for distribution-owned software, and
+tarballs or `install.sh` scripts for developer software. What it lacks is an
+easy, universal installer that can:
+
+- install for one user or for every user;
+- prefer a native package, a tarball, an AppImage, or a language-specific layout
+  as appropriate;
+- discover the maintainer's latest release without a hand-written updater;
+- upgrade, roll back, and uninstall through the same lifecycle everywhere;
+- bundle artifacts into an installer or fetch them at runtime;
+- be scripted once by the application author and reused across projects.
+
+LSI fills that gap.
+
+## What LSI is not
+
+LSI does **not** replace `dpkg`, `rpm`, `pacman`, `apk`, Homebrew, AppImage,
+Flatpak, Snap, or tarballs. It orchestrates them. It does not replace a build
+system. It does not compile an application on the end user's machine. It does
+not own packages that the system package manager owns.
+
+| LSI is | LSI is not |
+|---|---|
+| A scriptable installer compiler and runtime | A package manager |
+| A polyglot orchestration layer | A replacement for distro packaging policy |
+| A method selector for userland and global installs | A build system |
+| A universal install/upgrade/uninstall lifecycle | An application runtime |
+| GitHub-release-aware by default | A package repository or app store |
+
+## The model
+
+### Scope
+
+- **User**: installs under XDG directories without root.
+- **Global**: installs for every user; prefers a native distribution package.
+- **Staged**: installs into a `DESTDIR`/`--root` tree for CI.
+
+### Method
+
+The same application can be delivered as several artifacts. LSI selects one:
+
+| Target | Preferred | Fallbacks |
+|---|---|---|
+| User | Tarball into XDG paths | AppImage, language adapter, explicit files |
+| Global | Published `.deb`/`.rpm`/`.pkg.tar.zst`/`.apk` | Build a native package from the tarball, `/usr/local` files |
+| Managed copy | Leave it to `dpkg`/`rpm`/`pacman`/brew | — |
+
+The selected method and its owner are recorded so future upgrades behave
+correctly.
+
+### Artifacts
+
+An installer can **bundle** its payload for offline use, or **fetch** the
+maintainer's release at runtime. Both paths use the same verification and record
+format.
+
+### Releases
+
+GitHub releases are the default source. LSI reads the release list, falls back
+to the release feed when the API is rate-limited, selects a version by channel,
+matches the platform asset, and verifies checksums before anything is installed.
+Other providers are defined by the specification and can be added without
+changing the application script.
+
+### Upgrades
+
+Every installation records an update policy:
+
+- `self` — the application or `lsinst update` may replace it.
+- `package_manager` — only `dpkg`/`rpm`/`pacman`/`brew` may update it.
+- `manual` — the user downloads a new release.
+- `none` — pinned.
+
+A user-local tarball install is normally `self`. A `.deb` or `.rpm` install is
+always `package_manager` and is never overwritten by `lsinst`.
+
+## Polyglot by design
+
+The installed application may be written in any language. LSI works with files,
+archives, and commands.
+
+First-class adapters are planned for:
+
+- Go, Rust, C, C++ binaries
+- Python applications and CLIs (virtualenv and wrapper)
+- Node and Electron applications
+- Java applications (JAR plus JRE detection)
+- Games and asset bundles
+- Shared libraries, desktop entries, icons, manual pages, shell completion,
+  and systemd units
+
+The optional build pipeline delegates to the native toolchain (`cargo`, `npm`,
+`pip`, `make`, `cmake`, `gradle`, and so on) and runs only during
+`lsinst package` or `lsinst release`, never on the end user's machine.
+
+## A 60-second installer
+
+```lua
+installer.meta{
+  id = "com.example.hello",
+  name = "Hello",
+  version = "1.2.3",
+  license = "MIT",
+  homepage = "https://example.com/hello",
+  capabilities = { "network", "filesystem" },
+}
+
+installer.component{
+  id = "hello",
+  source = {
+    provider = "github",
+    repo = "example/hello",
+    channels = { stable = "v*-rel", beta = "v*-beta*", alpha = "v*-alpha*" },
+    asset = "hello-{version}-linux-{arch}.tar.gz",
+    checksums = "SHA256SUMS",
+  },
+  payload = { kind = "archive" },
+  install = {
+    binary = { from = "hello", to = "bin/hello" },
+  },
+}
+
+installer.pages{ "welcome", "scope", "directory", "review", "progress", "finish" }
+```
+
+```sh
+# Run the installer from source (development)
+lsinst run installer.lua
+
+# Bake a self-contained installer with console and GUI fronts
+lsinst build installer.lua -o Hello-Setup
+
+# Produce distributable application artifacts
+lsinst package installer.lua --format tar,deb,rpm
+
+# Check for and apply an update using the recorded policy
+lsinst check --app com.example.hello
+lsinst update --app com.example.hello
+```
+
+## Status
+
+The specification is being written first. This repository currently contains the
+normative specification, companion documents, and illustrative examples. No
+runtime implementation exists yet.
+
+## Documentation
+
+Start with [the specification](docs/SPEC.md), then read the
+[documentation index](docs/README.md).
+
+| Document | Purpose |
+|---|---|
+| [SPEC.md](docs/SPEC.md) | Normative LSI 1.0 specification |
+| [COMPARISON.md](docs/COMPARISON.md) | LSI compared with NSIS, package managers, tarballs, and app formats |
+| [METHODS.md](docs/METHODS.md) | Scopes, methods, precedence, and ownership |
+| [UPGRADES.md](docs/UPGRADES.md) | Update policy, upgrades, rollback, and migrations |
+| [RELEASES.md](docs/RELEASES.md) | Release discovery, channels, assets, and verification |
+| [SCRIPTING.md](docs/SCRIPTING.md) | Authoring model and Lua API |
+| [CLI.md](docs/CLI.md) | Commands, flags, exit codes, and plan output |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler, runtime, fronts, and launcher |
+| [ADAPTERS.md](docs/ADAPTERS.md) | Polyglot installation adapters |
+| [BUILD-PIPELINE.md](docs/BUILD-PIPELINE.md) | Optional CI-only build orchestration |
+| [SECURITY.md](docs/SECURITY.md) | Verification, sandboxing, and privilege |
+| [NON-GOALS.md](docs/NON-GOALS.md) | Explicit boundaries |
+| [GLOSSARY.md](docs/GLOSSARY.md) | Terms used by the specification |
+
+## License
+
+MIT. See [LICENSE](LICENSE).

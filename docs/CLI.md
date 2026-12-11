@@ -1,0 +1,167 @@
+# Command-line interface
+
+The command is `lsinst`. An installer script is conventionally `installer.lua`.
+The normative contract is in [SPEC.md](SPEC.md), section 15.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `lsinst run SCRIPT` | Run the installer from source |
+| `lsinst build SCRIPT -o OUT` | Bake a self-contained installer |
+| `lsinst package SCRIPT` | Run the optional pipeline and produce application artifacts |
+| `lsinst release SCRIPT` | Package, bake, and write checksums |
+| `lsinst check --app ID` | Report available upgrades |
+| `lsinst update --app ID` | Apply an upgrade when the policy allows it |
+| `lsinst uninstall --app ID` | Uninstall when ownership allows it |
+| `lsinst rollback --app ID` | Restore the previous version |
+| `lsinst repair --app ID` | Repair recorded files |
+| `lsinst record --app ID` | Print the recorded installation |
+| `lsinst list` | List recorded installations |
+| `lsinst doctor SCRIPT` | Detect the environment and dependencies |
+| `lsinst plan SCRIPT` | Print the resolved plan without acting |
+| `lsinst version` | Print the version |
+| `lsinst help [COMMAND]` | Show help |
+
+`lsinst build` bakes an installer. `installer.pipeline` is the optional source
+build section used by `package` and `release`; the two are not the same thing.
+
+## Common flags
+
+| Flag | Meaning |
+|---|---|
+| `--scope user\|global` | Installation scope |
+| `--method METHOD` | Force a method |
+| `--prefix DIR` | Override the prefix |
+| `--root DIR` | Staged installation root |
+| `--channel NAME` | Release channel |
+| `--version VERSION` | Install a specific version |
+| `--front auto\|console\|gui\|silent` | Select the front |
+| `--yes`, `-y` | Accept defaults and confirmations |
+| `--dry-run` | Resolve and verify without changing anything |
+| `--offline` | Use only verified cached artifacts |
+| `--allow-unverified` | Permit a missing checksum; warns and records it |
+| `--json` | Machine-readable output |
+| `--log-file PATH` | Write a log |
+| `--no-color` | Disable color |
+
+Command-specific flags:
+
+| Flag | Command | Meaning |
+|---|---|---|
+| `-o OUT` | `build` | Output path for the baked installer |
+| `--format LIST` | `package`, `release` | Comma-separated artifacts: `tar`, `deb`, `rpm`, `pacman`, `apk` |
+| `--out DIR` | `package`, `release` | Output directory for artifacts |
+| `--skip-pipeline` | `package`, `release` | Use existing artifacts instead of running the pipeline |
+
+## Front selection
+
+`--front` overrides detection. With `auto`:
+
+1. Use the GUI when a graphical session is available, an interactive launch is
+   present, and the GUI front initializes.
+2. Otherwise use the console.
+3. Never prompt when `--yes`, `--front silent`, `CI`, or no terminal is present.
+
+A GUI that cannot initialize falls back to the console with a diagnostic.
+
+## Examples
+
+```sh
+# Development run
+lsinst run installer.lua
+
+# Force the console
+lsinst run --console --scope user installer.lua
+
+# Bake an installer
+lsinst build installer.lua -o WaypointMU-Setup
+
+# Build and package application artifacts
+lsinst package installer.lua --format tar,deb,rpm --out dist/
+
+# Produce everything and checksums
+lsinst release installer.lua
+
+# Check, update, roll back
+lsinst check --app com.example.app --json
+lsinst update --app com.example.app --yes
+lsinst rollback --app com.example.app
+
+# Inspect
+lsinst list --json
+lsinst record --app com.example.app
+lsinst doctor installer.lua --json
+```
+
+## Machine-readable output
+
+`--json` emits a stable object for scripting:
+
+```json
+{
+  "app": "com.example.app",
+  "current": "1.2.3",
+  "latest": "1.3.0",
+  "update": true,
+  "policy": "self",
+  "action": "lsinst update --app com.example.app"
+}
+```
+
+Errors with `--json` include:
+
+```json
+{
+  "error": {
+    "code": "verification",
+    "message": "SHA256SUMS has no entry for app-1.3.0-linux-amd64.tar.gz",
+    "step": "verify"
+  }
+}
+```
+
+## Environment
+
+| Variable | Purpose |
+|---|---|
+| `LSINST_FRONT` | Default front |
+| `LSINST_REPO` | Release repository override |
+| `LSINST_API_BASE` | Release API base override |
+| `LSINST_WEB_BASE` | Release feed base override |
+| `LSINST_RELEASE_BASE` | Download base override |
+| `LSINST_NO_UPDATE_CHECK` | Disable automatic checks |
+| `NO_COLOR` | Disable color |
+| `CI` | Force non-interactive behavior |
+
+Mirror and test overrides are ignored in privileged contexts.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | General failure |
+| 2 | Usage error |
+| 3 | Cancelled |
+| 4 | Verification failure |
+| 5 | Permission or privilege failure |
+| 6 | Unsupported platform, method, or payload |
+| 7 | Missing dependency |
+| 8 | Update policy forbids the operation |
+| 9 | Rollback failure |
+| 10 | Network failure |
+
+## Baked installers
+
+A baked installer accepts the same runtime flags that make sense without a script
+argument:
+
+```sh
+./WaypointMU-Setup --console
+./WaypointMU-Setup --scope global --yes
+./WaypointMU-Setup --dry-run --json
+```
+
+The baked installer resolves its own embedded script. Pipeline steps are never
+included by default.

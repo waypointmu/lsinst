@@ -1,0 +1,30 @@
+# Glossary
+
+| Term | Meaning |
+|---|---|
+| **Adapter** | Declarative or host-mediated logic that installs a payload kind or language-specific layout. |
+| **Artifact** | A concrete file or directory produced by a release or build: tarball, deb, rpm, AppImage, wheel, jar, directory. |
+| **Bake** | Produce a self-contained installer from a script, optionally with payloads and a GUI front. |
+| **Channel** | A release filter: `stable`, `beta`, `alpha`, `newest`, or a script-defined pattern. |
+| **Component** | A selectable unit of installation within a product. |
+| **DESTDIR / staged** | An installation into a caller-specified root, used by CI and packaging. |
+| **Front** | The user interface: console, GUI, silent, or test. |
+| **Global scope** | An installation for every user; prefers native packages. |
+| **Hook** | A script function that runs at a defined point in the lifecycle. |
+| **Installer script** | The Lua 5.1 `installer.lua` file that declares a product and its lifecycle. |
+| **LSI** | Linux Scriptable Installer Manager. |
+| **`lsi-1`** | The version 1 installation record format. |
+| **Managed copy** | An installation owned by a system package manager. |
+| **Method** | The installation mechanism: tar, files, deb, rpm, pacman, apk, appimage, brew, native, auto. |
+| **Native package** | A distribution package (`.deb`, `.rpm`, `.pkg.tar.zst`, `.apk`). |
+| **Payload** | The artifact form the runtime consumes for a component. |
+| **Pipeline** | Optional authoring/CI build steps declared in the script. |
+| **Product** | The top-level thing an installer installs, containing one or more components. |
+| **Provider** | A source of releases and assets: GitHub, URL, path, git, static. |
+| **Record** | The `lsi-1` JSON document describing an installation. |
+| **Registry** | An index of records used by `lsinst list`. |
+| **Scope** | `user`, `global`, or `staged`. |
+| **Self-update** | An installation whose update policy is `self`. |
+| **Source** | Where artifacts are discovered. |
+| **Update policy** | `self`, `package_manager`, `manual`, or `none`. |
+| **User scope** | An installation for the current user only, without root. |

@@ -1,0 +1,6 @@
+/dist/
+/build/
+/.tools/
+/docs/decisions/
+*.log
+.DS_Store
