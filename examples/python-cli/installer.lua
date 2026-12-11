@@ -1,5 +1,6 @@
 installer.meta{
   id = "com.example.pythoncli",
+  short = "python-cli",
   name = "Python CLI",
   version = "1.0.0",
   license = "MIT",
@@ -13,6 +14,8 @@ installer.pipeline{
   },
   outputs = { "dist" },
 }
+
+installer.layout{ kind = "xdg" }
 
 installer.component{
   id = "cli",
@@ -32,6 +35,7 @@ installer.component{
       entry = "python-cli",
       min = "3.10",
     },
+    path = { dirs = { "bin" }, target = "auto" },
   },
   requires = {
     commands = { "python3>=3.10" },

@@ -113,6 +113,16 @@ An upgrade keeps enough information to restore the previous version:
 Rollback is best-effort for external state (databases, services). Scripts SHOULD
 document what cannot be rolled back.
 
+## PATH integration across upgrades and uninstall
+
+- An upgrade leaves existing managed PATH blocks in place.
+- A new version does not add a second block for the same directory.
+- Uninstall removes only the blocks recorded in `integration.path_entries`.
+- If the user edited a block, it is left in place and reported.
+- If LSI created the profile and it contains nothing else, it may remove the
+  file.
+- User-added PATH entries are never removed.
+
 ## Migrations
 
 A migration is a script hook that runs between versions:

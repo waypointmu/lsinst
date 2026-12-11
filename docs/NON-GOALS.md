@@ -47,6 +47,13 @@ It orchestrates package managers for global installs and records ownership.
 - Installing those packages is the user's or administrator's choice.
 - A script may offer an optional action, but it requires confirmation.
 
+## LSI does not modify the system PATH
+
+- User PATH integration edits only user-owned profiles.
+- It never edits `/etc/profile`, `/etc/profile.d`, or a system-wide shell file.
+- Global installs rely on the package manager or the standard `/usr/local/bin`
+  and `/usr/bin` directories already being on `PATH`.
+
 ## LSI does not silently manage user data
 
 - Uninstall preserves user data and configuration unless explicitly requested.

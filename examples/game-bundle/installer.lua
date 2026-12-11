@@ -1,11 +1,14 @@
 installer.meta{
   id = "com.example.game",
+  short = "game",
   name = "Example Game",
   version = "1.0.0",
   license = "MIT",
   homepage = "https://example.com/game",
   capabilities = { "network", "filesystem" },
 }
+
+installer.layout{ kind = "opt" }
 
 installer.component{
   id = "game",

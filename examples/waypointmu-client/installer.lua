@@ -1,5 +1,6 @@
 installer.meta{
   id = "org.waypointmu.client",
+  short = "waypointmu-client",
   name = "WaypointMU Client",
   version = "0.2.0",
   license = "GPL-3.0-or-later",
@@ -7,6 +8,8 @@ installer.meta{
   summary = "A graphical MU*/MUSH client",
   capabilities = { "network", "filesystem", "process", "package-manager" },
 }
+
+installer.layout{ kind = "xdg" }
 
 installer.component{
   id = "client",
@@ -31,6 +34,7 @@ installer.component{
       icon = "waypointmu-client.png",
     },
     icon = { sizes = { "16", "32", "48", "64", "128", "256", "512", "1024" } },
+    path = { dirs = { "bin" }, target = "auto" },
   },
   requires = {
     packages = {

@@ -1,5 +1,6 @@
 installer.meta{
   id = "com.example.javaapp",
+  short = "java-app",
   name = "Java App",
   version = "1.0.0",
   license = "MIT",
@@ -13,6 +14,8 @@ installer.pipeline{
   },
   outputs = { "build/libs/java-app.jar" },
 }
+
+installer.layout{ kind = "xdg" }
 
 installer.component{
   id = "app",
@@ -36,6 +39,7 @@ installer.component{
       file = "java-app.desktop",
       icon = "java-app.png",
     },
+    path = { dirs = { "bin" }, target = "auto" },
   },
   requires = {
     commands = { "java>=17" },

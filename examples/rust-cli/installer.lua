@@ -1,5 +1,6 @@
 installer.meta{
   id = "com.example.rustcli",
+  short = "rust-cli",
   name = "Rust CLI",
   version = "1.0.0",
   license = "MIT",
@@ -13,6 +14,8 @@ installer.pipeline{
   },
   outputs = { "target/release/rust-cli" },
 }
+
+installer.layout{ kind = "xdg" }
 
 installer.component{
   id = "cli",
@@ -34,6 +37,7 @@ installer.component{
       zsh = "completions/_rust-cli",
       fish = "completions/rust-cli.fish",
     },
+    path = { dirs = { "bin" }, target = "auto" },
   },
   requires = {
     commands = { "sh" },

@@ -29,6 +29,8 @@ The runtime never runs pipeline steps and never needs an application toolchain.
 | Launcher | Static binary that selects and starts a front |
 | Release providers | GitHub and future providers; channels, assets, checksums |
 | Method selector | Scope, method precedence, ownership detection |
+| Layout resolver | Resolves `bin`, `lib`, `data`, `config`, `state`, `cache`, and `opt` from presets and overrides |
+| Shell/profile detector | Login/current shell, profile selection, PATH check, managed block |
 | Adapters | Payload and language-specific installation |
 | Native packaging | Generate `.deb`/`.rpm`/`.pkg.tar.zst`/`.apk` from a staged tree |
 | Record store | `lsi-1` records, registry, locking, atomic writes |
@@ -90,8 +92,9 @@ the operation unless it is explicitly non-fatal.
 
 ## Record store
 
-- Canonical records live under the XDG state directory for user installs and
-  under `/var/lib/lsinst` for global installs.
+- Canonical records live under the XDG state directory (or
+  `LSINST_STATE_HOME`) for user installs and under `/var/lib/lsinst` for global
+  installs.
 - A registry indexes records for `lsinst list`.
 - Writes use a temporary file, flush, and rename.
 - Registry updates take an exclusive lock.
@@ -122,6 +125,20 @@ The method selector combines:
 
 It returns a method and an ownership result. The lifecycle never writes to a
 managed copy.
+
+## Layout and PATH integration
+
+1. The script declares a layout preset or explicit purpose directories.
+2. The resolver applies CLI overrides and produces absolute paths.
+3. The application files are installed relative to those paths.
+4. If a command lands in a bin directory, the shell/profile detector checks the
+   current `PATH` and the target profile.
+5. If needed, it offers (or, with `--yes`, adds) a marked block and records the
+   directory, shell, profile, digest, and status.
+6. Uninstall removes only the managed block.
+
+The shell/profile detector never sources user profiles during install. `doctor`
+may verify the login `PATH` with a timeout.
 
 ## Native packaging
 

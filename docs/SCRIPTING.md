@@ -19,6 +19,8 @@ installer.meta{
   capabilities = { "network", "filesystem" },
 }
 
+installer.layout{ kind = "xdg" }
+
 installer.component{
   id = "hello",
   source = {
@@ -50,6 +52,7 @@ installer.pages{ "welcome", "scope", "directory", "review", "progress", "finish"
 | `license` | recommended | SPDX expression |
 | `homepage` | recommended | Project URL |
 | `summary` | optional | One-line description |
+| `short` | optional | Short name used by `{app}` in layout paths |
 | `capabilities` | yes | Capabilities the script uses |
 | `platforms` | optional | Supported OS/architecture pairs |
 
@@ -67,6 +70,31 @@ Scripts declare what they need:
 
 The host refuses anything not declared. Raw `io`, `os`, `package`, `debug`, and
 dynamic library loading are never available.
+
+## Layout
+
+The layout resolves the purpose directories. The user-scope default is `xdg`.
+
+```lua
+installer.layout{ kind = "xdg" }
+
+installer.layout{
+  kind = "home-bin",
+  home = "$HOME/.wpmu",
+  bin = "$HOME/bin",
+  lib = "$HOME/.wpmu/lib/wpmu",
+}
+
+installer.layout{
+  kind = "opt",
+  opt = "$HOME/.local/opt/example",
+}
+```
+
+Presets: `xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, `custom`.
+Every directory can be overridden. CLI flags win over the script. See
+[METHODS.md](METHODS.md) for the preset table and [PATH.md](PATH.md) for PATH
+integration.
 
 ## Components
 
@@ -141,10 +169,15 @@ install = {
   completion = { bash = "completions/app.bash" },
   desktop = { file = "app.desktop", icon = "app.png" },
   service = { user = "app.service" },
-  path = { "bin" },
+  path = { dirs = { "bin" }, target = "auto" },
   env = { APP_HOME = "{prefix}/share/app" },
 }
 ```
+
+`path` adds a managed block to the user's shell profile when the directory is not
+already on `PATH`. `target` is `auto`, `login`, `rc`, `both`, or `file`.
+Interactive installs ask; `--yes` uses the login profile; `--no-add-path`
+suppresses it. See [PATH.md](PATH.md).
 
 Language adapters:
 
@@ -167,6 +200,13 @@ install = {
 ```
 
 See [ADAPTERS.md](ADAPTERS.md) for the full catalog.
+
+## Application paths
+
+The installer chooses the install layout. The application chooses its runtime
+configuration, data, state, cache, plugin, and library search paths. Follow
+[DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md) for the recommended order and
+XDG behavior.
 
 ## Requirements and dependency advice
 

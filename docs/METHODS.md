@@ -1,18 +1,70 @@
 # Methods, scopes, and ownership
 
-This document explains how LSI chooses an installation method. The normative
-rules are in [SPEC.md](SPEC.md), sections 9 and 13.
+This document explains how LSI chooses an installation method and where files go.
+The normative rules are in [SPEC.md](SPEC.md), sections 9, 10, and 13.
 
 ## Scopes
 
-| Scope | Default prefix | Root | Record location |
+| Scope | Default layout | Root | Record location |
 |---|---|---|---|
-| `user` | `$HOME/.local` (XDG) | Never | `$XDG_STATE_HOME/lsinst/records/<app>.json` |
-| `global` | `/usr/local` files, `/usr` packages | For writes | `/var/lib/lsinst/records/<app>.json` |
-| `staged` | `--root DIR` | Never | `<root>/var/lib/lsinst/records/<app>.json` |
+| `user` | `xdg` | Never | `$XDG_STATE_HOME/lsinst/records/<app>.json` |
+| `global` | `fhs` files, `native` packages | For writes | `/var/lib/lsinst/records/<app>.json` |
+| `staged` | layout under `--root DIR` | Never | `<root>/var/lib/lsinst/records/<app>.json` |
 
 User scope MUST NOT require elevation. Global scope uses the least privilege
 needed for each action. Staged scope produces a tree for CI or packaging.
+
+The user state directory may be overridden with `LSINST_STATE_HOME`.
+
+## Layout presets
+
+The script chooses a preset; every directory can be overridden.
+
+| Preset | `bin` | `data` / `config` / `state` | `lib` | `opt` |
+|---|---|---|---|---|
+| `xdg` | `$XDG_BIN_HOME` or `~/.local/bin` | XDG dirs under `{app}` | `$XDG_DATA_HOME/{app}/lib` | `~/.local/opt/{app}` |
+| `home-bin` | `~/bin` | `{home}` | `{home}/lib` | `{home}` |
+| `opt` | wrapper in the XDG bin dir | XDG dirs under `{app}` | `$XDG_DATA_HOME/{app}/lib` | `~/.local/opt/{app}` |
+| `fhs` | `/usr/local/bin` | `/usr/local/{share,etc}/{app}`, `/var/lib/{app}` | `/usr/local/lib/{app}` | `/opt/{app}` |
+| `native` | `/usr/bin` | `/usr/{share,lib}/{app}`, `/etc/{app}` | `/usr/lib/{app}` | `/opt/{app}` |
+| `staged` | under `--root` | under `--root` | under `--root` | under `--root` |
+| `custom` | explicit | explicit | optional | optional |
+
+`{app}` is `installer.meta.short` or the last component of the application ID.
+`{home}` is the app-specific home used by `home-bin`.
+
+Precedence:
+
+1. CLI flags: `--layout`, `--bindir`, `--libdir`, `--datadir`, `--configdir`,
+   `--statedir`, `--cachedir`, `--prefix`.
+2. Explicit directories in `installer.layout`.
+3. The selected preset.
+4. The built-in default: `xdg` for user scope; `fhs`/`native` for global.
+
+### Choosing a preset
+
+| App | Preset | Why |
+|---|---|---|
+| New CLI or GUI app | `xdg` | Standard user data and desktop integration. |
+| `wpmu` | `home-bin` | Preserves `~/bin/wpmu` and `~/.wpmu/lib/wpmu`. |
+| WaypointMU Client | `xdg` | Matches its current `~/.local` layout. |
+| Electron, game, self-contained app | `opt` | Keeps the app tree together. |
+| Global file install | `fhs` | `/usr/local` convention. |
+| deb/rpm/pacman/apk | `native` | The package manager owns `/usr`. |
+
+## Distributions and userland paths
+
+| Distro | `~/bin` on PATH | `~/.local/bin` on PATH | Typical userland choice |
+|---|---|---|---|
+| Debian | yes, if it exists | yes, if it exists | `~/.local/bin` or `~/bin` |
+| Ubuntu | yes, if it exists | yes, if it exists | `~/.local/bin` or `~/bin` |
+| Fedora | yes | yes | `~/.local/bin` |
+| openSUSE | yes | yes | `~/.local/bin` |
+| Arch | no | no | `~/.local/bin`, added by the user |
+| Alpine | no | no | `~/.local/bin`, added by the user |
+
+On Arch and Alpine the installer offers PATH integration. See
+[PATH.md](PATH.md) for shell detection, profiles, and the managed block.
 
 ## Methods
 
@@ -39,6 +91,9 @@ needed for each action. Staged scope produces a tree for CI or packaging.
 4. A language adapter that requires a runtime layout (Python venv, Node app,
    JAR plus wrapper).
 5. Plain files.
+
+The layout is resolved separately: `xdg` by default, `home-bin` or `opt` when the
+script chooses them.
 
 ### Global scope
 
@@ -72,18 +127,31 @@ If the two disagree, the system package database wins for ownership. If
 ownership is ambiguous, LSI refuses to modify files and explains how to resolve
 it.
 
-## Selecting a method in a script
+## Selecting a method and layout in a script
 
 ```lua
+installer.meta{
+  id = "org.waypointmu.wpmu",
+  short = "wpmu",
+  -- ...
+}
+
+installer.layout{
+  kind = "home-bin",
+  home = "$HOME/.wpmu",
+  bin = "$HOME/bin",
+  lib = "$HOME/.wpmu/lib/wpmu",
+}
+
 installer.component{
-  id = "client",
-  source = { provider = "github", repo = "waypointmu/waypointmu-client",
-             asset = "waypointmu-client-{version}-linux-{arch}.tar.gz",
+  id = "wpmu",
+  source = { provider = "github", repo = "waypointmu/wpmu",
+             asset = "wpmu-{version}-linux-{arch}.tar.gz",
              checksums = "SHA256SUMS" },
   payload = { kind = "archive" },
   install = {
-    binary = { from = "waypointmu-client", to = "bin/waypointmu-client" },
-    desktop = { file = "waypointmu-client.desktop", icon = "waypointmu-client.png" },
+    binary = { from = "bin/wpmu", to = "bin/wpmu" },
+    path = { dirs = { "bin" }, target = "auto" },
   },
   update = { policy = "auto" },
 }
@@ -92,7 +160,7 @@ installer.component{
 The script normally leaves `method` as `auto`. It can force one:
 
 ```lua
-installer.component{ id = "client", method = "tar", ... }
+installer.component{ id = "wpmu", method = "tar", ... }
 ```
 
 ## Global native preference
@@ -110,7 +178,7 @@ When the global method is `auto`:
 Published native packages are preferred because they participate in the
 distribution's ownership, dependency, and upgrade systems.
 
-## Method and ownership in the record
+## Method, layout, and ownership in the record
 
 The record stores the result, not the intention:
 
@@ -118,6 +186,7 @@ The record stores the result, not the intention:
 {
   "scope": "global",
   "method": "deb",
+  "layout": "native",
   "managed_by": "deb",
   "update_policy": "package_manager"
 }
@@ -129,8 +198,26 @@ A user tarball install looks like:
 {
   "scope": "user",
   "method": "tar",
+  "layout": "xdg",
   "managed_by": null,
   "update_policy": "self"
+}
+```
+
+A wpmu-style install looks like:
+
+```json
+{
+  "scope": "user",
+  "method": "tar",
+  "layout": "home-bin",
+  "managed_by": null,
+  "update_policy": "self",
+  "paths": {
+    "bin": "/home/u/bin",
+    "lib": "/home/u/.wpmu/lib/wpmu",
+    "data": "/home/u/.wpmu"
+  }
 }
 ```
 
@@ -146,4 +233,6 @@ A package-managed copy can never be switched to `self`.
 | Package manager unavailable | Try the declared fallback; otherwise fail with advice. |
 | Ownership ambiguous | Refuse to write; explain the probe result. |
 | Global write without privilege | Fail with the exact elevation command. |
-| User install would write outside XDG/home | Refuse. |
+| User install would write outside home or selected directories | Refuse. |
+| Chosen bin directory is not on PATH | Offer a managed PATH profile block (see [PATH.md](PATH.md)). |
+| Profile is not writable | Warn, record `failed`, continue the install. |

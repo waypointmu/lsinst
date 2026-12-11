@@ -80,6 +80,19 @@ from sources they trust, and GUI fronts should show the publisher and source.
 - A package-managed copy is recorded as such and uses the
   `package_manager` update policy.
 
+## PATH profile editing
+
+- Only user-owned files in the home directory are edited.
+- User installs never elevate to edit a profile and never modify `/etc`.
+- The directory is quoted safely; paths containing `:`, newlines, or control
+  characters are rejected.
+- Edits use a marked block, an atomic temporary file, preserved permissions, and
+  a recorded backup.
+- A symlinked profile is resolved to its target; the symlink is preserved.
+- If the profile is not writable or the shell is unknown, LSI prints the exact
+  line and records the failure; installation continues.
+- Uninstall removes only the managed block and leaves user edits alone.
+
 ## Records and integrity
 
 - Records are written atomically with a temporary file and rename.

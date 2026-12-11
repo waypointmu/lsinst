@@ -1,5 +1,6 @@
 installer.meta{
   id = "com.example.electron",
+  short = "electron-app",
   name = "Electron App",
   version = "1.0.0",
   license = "MIT",
@@ -14,6 +15,8 @@ installer.pipeline{
   },
   outputs = { "app/dist" },
 }
+
+installer.layout{ kind = "opt" }
 
 installer.component{
   id = "app",

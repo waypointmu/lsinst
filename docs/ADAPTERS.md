@@ -7,24 +7,28 @@ right layout and integration for a kind of application.
 Adapters are declarative or host-mediated. They never run shell strings, and they
 never install runtime dependencies automatically.
 
+The paths below assume the `xdg` or `opt` presets. A `home-bin` layout uses
+`~/bin` and the app-specific home instead. See [METHODS.md](METHODS.md) for the
+preset table.
+
 ## Catalog
 
 | Adapter | Payload | User install | Global install |
 |---|---|---|---|
-| `binary` | archive, binary, files | `~/.local/bin`, completion, man | `/usr/local/bin` or native package |
-| `python` | wheel, sdist, archive | venv under `~/.local/share/<id>`, wrapper in `~/.local/bin` | native package with Python runtime dependency |
-| `node` | archive, npm, dir | app under `~/.local/opt/<id>`, wrapper | `/opt/<id>` or native package |
-| `electron` | archive, dir, AppImage | bundled app under `~/.local/opt/<id>`, desktop entry | `/opt/<id>` or native package |
-| `java` | jar, archive | JAR under `~/.local/share/<id>`, JRE-checking wrapper | native package with JRE dependency |
-| `assets` | dir, archive | app tree plus launcher | `/opt/<id>` or native package |
-| `libs` | files, archive | bundled libs plus loader wrapper | `ldconfig` or native package |
+| `binary` | archive, binary, files | selected bin directory, completion, man | `/usr/local/bin` or native package |
+| `python` | wheel, sdist, archive | venv under the data directory, wrapper in the bin directory | native package with Python runtime dependency |
+| `node` | archive, npm, dir | app under the data/opt directory, wrapper in the bin directory | `/opt/<id>` or native package |
+| `electron` | archive, dir, AppImage | bundled app under `opt`, desktop entry | `/opt/<id>` or native package |
+| `java` | jar, archive | JAR under the data directory, JRE-checking wrapper in the bin directory | native package with JRE dependency |
+| `assets` | dir, archive | app tree under `opt` or data, launcher | `/opt/<id>` or native package |
+| `libs` | files, archive | private libs plus loader wrapper | `ldconfig` or native package |
 | `desktop` | file | applications menu entry | `/usr/share/applications` |
 | `icon` | files | hicolor icon directories | `/usr/share/icons` |
-| `man` | files | `~/.local/share/man` | `/usr/share/man` |
+| `man` | files | selected data directory's man tree | `/usr/share/man` |
 | `completion` | files | shell completion directory | `/usr/share/bash-completion` and friends |
 | `service` | unit files | `systemctl --user` | system systemd unit |
-| `path` | n/a | reversible PATH entry | `/etc/profile.d` or package-provided |
-| `env` | n/a | reversible environment entry | `/etc/profile.d` or package-provided |
+| `path` | n/a | reversible marked block in the user's profile | package-provided PATH |
+| `env` | n/a | reversible environment entry | package-provided environment |
 | `mime` | files | `update-mime-database` | same system-wide |
 | `udev` | files | not typical | `/etc/udev/rules.d` |
 
@@ -58,7 +62,8 @@ install = {
 ```
 
 - User scope: creates a virtual environment under the application data directory,
-  installs the wheel or sdist, and writes a small wrapper into `~/.local/bin`.
+  installs the wheel or sdist, and writes a small wrapper into the selected bin
+  directory.
 - Never installs into the system Python for user scope.
 - Global native packages declare a Python runtime dependency and install the
   application under a private prefix with a wrapper.

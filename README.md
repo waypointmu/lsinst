@@ -44,7 +44,9 @@ not own packages that the system package manager owns.
 
 ### Scope
 
-- **User**: installs under XDG directories without root.
+- **User**: installs into a user layout without root. The default is XDG
+  (`~/.local/bin`, `~/.local/share`, and friends); legacy `~/bin` and
+  app-specific homes such as `~/.wpmu` are first-class layouts.
 - **Global**: installs for every user; prefers a native distribution package.
 - **Staged**: installs into a `DESTDIR`/`--root` tree for CI.
 
@@ -54,12 +56,30 @@ The same application can be delivered as several artifacts. LSI selects one:
 
 | Target | Preferred | Fallbacks |
 |---|---|---|
-| User | Tarball into XDG paths | AppImage, language adapter, explicit files |
+| User | Tarball into the selected user layout | AppImage, language adapter, explicit files |
 | Global | Published `.deb`/`.rpm`/`.pkg.tar.zst`/`.apk` | Build a native package from the tarball, `/usr/local` files |
 | Managed copy | Leave it to `dpkg`/`rpm`/`pacman`/brew | — |
 
 The selected method and its owner are recorded so future upgrades behave
 correctly.
+
+### Layout
+
+The script chooses a layout preset and may override any directory:
+
+| Preset | Use |
+|---|---|
+| `xdg` | New apps; `$XDG_BIN_HOME` or `~/.local/bin`, plus XDG data/config/state/cache. |
+| `home-bin` | Legacy tools; `~/bin` and an app-specific home such as `~/.wpmu`. |
+| `opt` | Self-contained apps, Electron, and games under `~/.local/opt/<app>`. |
+| `fhs` | Global file installs under `/usr/local`. |
+| `native` | deb/rpm/pacman/apk under `/usr`. |
+| `staged` | CI and packaging under `--root`. |
+| `custom` | Explicit directories. |
+
+If the chosen bin directory is not on `PATH`, LSI detects the user's shell and
+offers a reversible, marked profile block. Interactive installs ask; `--yes`
+adds it and reports the change.
 
 ### Artifacts
 
@@ -118,6 +138,8 @@ installer.meta{
   capabilities = { "network", "filesystem" },
 }
 
+installer.layout{ kind = "xdg" }
+
 installer.component{
   id = "hello",
   source = {
@@ -166,7 +188,9 @@ Start with [the specification](docs/SPEC.md), then read the
 |---|---|
 | [SPEC.md](docs/SPEC.md) | Normative LSI 1.0 specification |
 | [COMPARISON.md](docs/COMPARISON.md) | LSI compared with NSIS, package managers, tarballs, and app formats |
-| [METHODS.md](docs/METHODS.md) | Scopes, methods, precedence, and ownership |
+| [METHODS.md](docs/METHODS.md) | Scopes, layouts, methods, precedence, and ownership |
+| [PATH.md](docs/PATH.md) | Shell detection and reversible user PATH integration |
+| [DEVELOPER-GUIDANCE.md](docs/DEVELOPER-GUIDANCE.md) | Recommended configuration, data, and library search paths |
 | [UPGRADES.md](docs/UPGRADES.md) | Update policy, upgrades, rollback, and migrations |
 | [RELEASES.md](docs/RELEASES.md) | Release discovery, channels, assets, and verification |
 | [SCRIPTING.md](docs/SCRIPTING.md) | Authoring model and Lua API |

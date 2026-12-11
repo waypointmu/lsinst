@@ -12,17 +12,22 @@
 | **Global scope** | An installation for every user; prefers native packages. |
 | **Hook** | A script function that runs at a defined point in the lifecycle. |
 | **Installer script** | The Lua 5.1 `installer.lua` file that declares a product and its lifecycle. |
+| **Layout** | The resolved purpose directories (`bin`, `lib`, `data`, `config`, `state`, `cache`, `opt`) chosen by a preset or explicit override. |
 | **LSI** | Linux Scriptable Installer Manager. |
 | **`lsi-1`** | The version 1 installation record format. |
+| **Managed block** | A marked, idempotent section added to a shell profile and recorded for removal. |
 | **Managed copy** | An installation owned by a system package manager. |
 | **Method** | The installation mechanism: tar, files, deb, rpm, pacman, apk, appimage, brew, native, auto. |
 | **Native package** | A distribution package (`.deb`, `.rpm`, `.pkg.tar.zst`, `.apk`). |
+| **PATH integration** | A reversible, marked block added to a user's shell profile so a bin directory is on `PATH`. |
 | **Payload** | The artifact form the runtime consumes for a component. |
 | **Pipeline** | Optional authoring/CI build steps declared in the script. |
 | **Product** | The top-level thing an installer installs, containing one or more components. |
 | **Provider** | A source of releases and assets: GitHub, URL, path, git, static. |
 | **Record** | The `lsi-1` JSON document describing an installation. |
 | **Registry** | An index of records used by `lsinst list`. |
+| **RPATH / RUNPATH** | An ELF header path that tells the dynamic loader where to find private libraries. |
+| **XDG Base Directory** | The freedesktop specification for per-user config, data, state, cache, and runtime directories. |
 | **Scope** | `user`, `global`, or `staged`. |
 | **Self-update** | An installation whose update policy is `self`. |
 | **Source** | Where artifacts are discovered. |

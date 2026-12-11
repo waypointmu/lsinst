@@ -68,6 +68,10 @@ LSI gives one script and one record for all of them.
    installer that downloads the verified release at runtime.
 8. **Optional CI build orchestration.** Move from source to artifacts without
    making the end user install a toolchain.
+9. **Defined layouts.** XDG, `~/bin`, `opt`, FHS, native, and staged layouts are
+   presets, not hard-coded paths.
+10. **Smart PATH integration.** Detects the shell and profile, offers a reversible
+    block, and records it for uninstall.
 
 ## The boundary
 

@@ -18,7 +18,7 @@ The normative contract is in [SPEC.md](SPEC.md), section 15.
 | `lsinst repair --app ID` | Repair recorded files |
 | `lsinst record --app ID` | Print the recorded installation |
 | `lsinst list` | List recorded installations |
-| `lsinst doctor SCRIPT` | Detect the environment and dependencies |
+| `lsinst doctor SCRIPT` | Detect the environment, shell/profile, PATH, and dependencies |
 | `lsinst plan SCRIPT` | Print the resolved plan without acting |
 | `lsinst version` | Print the version |
 | `lsinst help [COMMAND]` | Show help |
@@ -32,12 +32,18 @@ build section used by `package` and `release`; the two are not the same thing.
 |---|---|
 | `--scope user\|global` | Installation scope |
 | `--method METHOD` | Force a method |
+| `--layout KIND` | Layout preset: `xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, `custom` |
 | `--prefix DIR` | Override the prefix |
+| `--bindir DIR`, `--libdir DIR`, `--datadir DIR`, `--configdir DIR`, `--statedir DIR`, `--cachedir DIR` | Override a purpose directory |
+| `--add-path`, `--no-add-path` | Force or suppress user PATH integration |
+| `--path-target login\|rc\|both\|file\|auto` | Choose the profile kind |
+| `--path-profile FILE` | Edit a specific profile file |
+| `--shell NAME` | Override shell detection |
 | `--root DIR` | Staged installation root |
 | `--channel NAME` | Release channel |
 | `--version VERSION` | Install a specific version |
 | `--front auto\|console\|gui\|silent` | Select the front |
-| `--yes`, `-y` | Accept defaults and confirmations |
+| `--yes`, `-y` | Accept defaults; also adds the PATH block unless `--no-add-path` is given |
 | `--dry-run` | Resolve and verify without changing anything |
 | `--offline` | Use only verified cached artifacts |
 | `--allow-unverified` | Permit a missing checksum; warns and records it |
@@ -53,6 +59,14 @@ Command-specific flags:
 | `--format LIST` | `package`, `release` | Comma-separated artifacts: `tar`, `deb`, `rpm`, `pacman`, `apk` |
 | `--out DIR` | `package`, `release` | Output directory for artifacts |
 | `--skip-pipeline` | `package`, `release` | Use existing artifacts instead of running the pipeline |
+
+## PATH integration
+
+When a user-scope component installs a command into a bin directory that is not
+on `PATH`, LSI offers a managed profile block. Interactive installs ask;
+`--yes` uses the login profile; `--no-add-path` suppresses the change.
+`--path-target` and `--path-profile` override the detected profile. See
+[PATH.md](PATH.md).
 
 ## Front selection
 
@@ -71,8 +85,11 @@ A GUI that cannot initialize falls back to the console with a diagnostic.
 # Development run
 lsinst run installer.lua
 
-# Force the console
-lsinst run --console --scope user installer.lua
+# Force the console and a legacy layout
+lsinst run --console --scope user --layout home-bin installer.lua
+
+# Print shell/profile/PATH diagnostics
+lsinst doctor installer.lua --json
 
 # Bake an installer
 lsinst build installer.lua -o WaypointMU-Setup

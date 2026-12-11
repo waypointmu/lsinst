@@ -214,6 +214,7 @@ installer.meta{
   capabilities = { "network", "filesystem", "process", "package-manager" },
 }
 
+installer.layout{ kind = "xdg" }   -- optional; the user-scope default
 installer.component{ id = "app", source = {...}, payload = {...}, install = {...} }
 ```
 
@@ -227,6 +228,7 @@ installer.component{ id = "app", source = {...}, payload = {...}, install = {...
 | `license` | SHOULD | SPDX expression for the installed application. |
 | `homepage` | SHOULD | Project URL. |
 | `summary` | MAY | One-line description. |
+| `short` | MAY | Short application name used by `{app}` in layouts. |
 | `capabilities` | MUST | Capabilities used by the script. |
 | `platforms` | MAY | Supported OS/architecture pairs. |
 
@@ -399,7 +401,7 @@ adapters are defined:
 | `man` | Install manual pages. |
 | `completion` | Install shell completion. |
 | `service` | Install and manage systemd user or system units. |
-| `path` | Add or remove a PATH entry in a shell profile. |
+| `path` | Add or remove a managed PATH block in a user profile (section 10.4). |
 | `env` | Add or remove environment variables in a shell profile. |
 | `mime` | Install MIME definitions and refresh the database. |
 | `udev` | Install udev rules and refresh. |
@@ -423,14 +425,16 @@ Bundled runtimes are permitted only as an explicit component choice.
 
 ### 9.1 Scopes
 
-| Scope | Default prefix | Privilege |
+| Scope | Default layout | Privilege |
 |---|---|---|
-| `user` | `$HOME/.local` (XDG) | none |
-| `global` | `/usr/local` for files; `/usr` for native packages | required for writes |
-| `staged` | the value of `--root` | none; produces a tree |
+| `user` | `xdg` | none |
+| `global` | `fhs` for files; `native` for packages | required for writes |
+| `staged` | `--root` | none; produces a tree |
 
 A user-scope installation MUST NOT require root and MUST NOT write outside the
-user's home or XDG directories.
+user's home or directories explicitly selected by the user. The actual
+directories are resolved by the layout model in section 10 and recorded in the
+`lsi-1` record.
 
 ### 9.2 Methods
 
@@ -489,37 +493,123 @@ explain how to resolve it.
 
 ## 10. Installation layout
 
-### 10.1 User scope
+### 10.1 Layout model
 
-| Purpose | Path |
+A script SHOULD declare an installation layout with `installer.layout`. The
+layout resolves purpose directories; every directory MAY be overridden by the
+script or by CLI flags. The resolved absolute paths are recorded.
+
+```lua
+installer.layout{
+  kind = "xdg",
+  bin = "$XDG_BIN_HOME",
+  data = "$XDG_DATA_HOME/example",
+  lib = "$XDG_DATA_HOME/example/lib",
+}
+```
+
+| Field | Meaning |
 |---|---|
-| Programs | `$XDG_BIN_HOME` or `~/.local/bin` |
-| Data | `$XDG_DATA_HOME` or `~/.local/share` |
-| Config | `$XDG_CONFIG_HOME` or `~/.config` |
-| State | `$XDG_STATE_HOME` or `~/.local/state` |
-| Cache | `$XDG_CACHE_HOME` or `~/.cache` |
-| Libraries | `~/.local/lib` |
-| Self-contained apps | `~/.local/opt/<id>` |
+| `kind` | `xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, or `custom`. |
+| `home` | App-specific home, used by `home-bin`. |
+| `prefix` | Prefix for `fhs` or custom layouts. |
+| `bin`, `lib`, `data`, `config`, `state`, `cache`, `opt` | Purpose directories. |
 
-### 10.2 Global scope
+Placeholders: `{app}`, `{home}`, `{prefix}`, `$HOME`, and the `$XDG_*`
+variables. Expansion MUST NOT consult arbitrary environment variables. A path
+that contains `:`, a newline, or a control character MUST be rejected. After
+expansion a path MUST be absolute and MUST NOT contain `..`.
 
-| Purpose | Path |
+Preset defaults:
+
+| Kind | `bin` | `data` | `config` | `state` | `cache` | `lib` | `opt` |
+|---|---|---|---|---|---|---|---|
+| `xdg` | `$XDG_BIN_HOME` or `~/.local/bin` | `$XDG_DATA_HOME/{app}` | `$XDG_CONFIG_HOME/{app}` | `$XDG_STATE_HOME/{app}` | `$XDG_CACHE_HOME/{app}` | `$XDG_DATA_HOME/{app}/lib` | `~/.local/opt/{app}` |
+| `home-bin` | `~/bin` | `{home}` | `{home}` | `{home}` | `$XDG_CACHE_HOME/{app}` | `{home}/lib` | `{home}` |
+| `opt` | `$XDG_BIN_HOME` or `~/.local/bin` (wrapper) | `$XDG_DATA_HOME/{app}` | `$XDG_CONFIG_HOME/{app}` | `$XDG_STATE_HOME/{app}` | `$XDG_CACHE_HOME/{app}` | `$XDG_DATA_HOME/{app}/lib` | `~/.local/opt/{app}` |
+| `fhs` | `/usr/local/bin` | `/usr/local/share/{app}` | `/usr/local/etc/{app}` | `/var/lib/{app}` | `/var/cache/{app}` | `/usr/local/lib/{app}` | `/opt/{app}` |
+| `native` | `/usr/bin` | `/usr/share/{app}` | `/etc/{app}` | `/var/lib/{app}` | `/var/cache/{app}` | `/usr/lib/{app}` | `/opt/{app}` |
+| `staged` | under `--root` | under `--root` | under `--root` | under `--root` | under `--root` | under `--root` | under `--root` |
+| `custom` | explicit | explicit | optional | optional | optional | optional | optional |
+
+`{app}` is `installer.meta.short` when set, else the last component of
+`installer.meta.id` (the part after the last `.` or `/`).
+
+Precedence:
+
+1. CLI directory flags (`--bindir`, `--libdir`, `--datadir`, `--configdir`,
+   `--statedir`, `--cachedir`, `--prefix`, `--layout`).
+2. Explicit directories in `installer.layout`.
+3. The selected preset.
+4. The built-in default: `xdg` for user scope, `fhs`/`native` for global.
+
+A `custom` layout MUST provide `bin` and `data`; other directories default to the
+`xdg` preset.
+
+### 10.2 User layouts
+
+| Kind | Typical use |
 |---|---|
-| Programs | `/usr/local/bin` for files; `/usr/bin` for native packages |
-| Data | `/usr/local/share` for files; `/usr/share` for native packages |
-| Config | `/etc` |
-| Libraries | `/usr/local/lib` or `/usr/lib` |
-| Self-contained apps | `/opt/<id>` |
-| State | `/var/lib/lsinst` |
+| `xdg` | New CLI and GUI applications. Binaries in `$XDG_BIN_HOME` or `~/.local/bin`; data/config/state/cache under XDG. |
+| `home-bin` | Existing tools that use `~/bin` and an app-specific home, such as wpmu's `~/bin/wpmu` and `~/.wpmu/lib/wpmu`. |
+| `opt` | Self-contained applications, Electron apps, and games under `~/.local/opt/{app}` with a small wrapper in the bin directory. |
+| `custom` | Anything else, with explicit directories. |
 
-### 10.3 Integration rules
+`home-bin` does not imply that `~/bin` is on `PATH`. Section 10.4 and
+[PATH.md](PATH.md) define the detection and offer.
+
+### 10.3 Global layouts
+
+| Kind | Use |
+|---|---|
+| `fhs` | File installs under `/usr/local`. |
+| `native` | Distribution packages under `/usr`; the package manager owns the files. |
+| `staged` | CI and packaging into `--root`. |
+
+A global native install MUST be owned by the distribution package manager. A
+global file install MUST use `fhs` and MUST NOT claim ownership of native
+package paths.
+
+### 10.4 User PATH integration
+
+When a user-scope component installs a command into a `bin` directory, the
+runtime MUST determine whether that directory is reachable on `PATH`.
+
+- It MUST check the current `PATH` and the content of the target profile.
+- If the directory is absent, it MUST offer to add a managed block to the
+  appropriate user profile.
+- In unattended mode (`--yes`), it MUST add the block unless `--no-add-path` is
+  given. `--add-path` forces the offer/action; `--no-add-path` suppresses it.
+- It MUST detect the login shell from the user database and the current shell
+  from the parent process or `$SHELL`. Target shell precedence is `--shell`, then
+  the current shell, then the login shell.
+- It MUST select a profile appropriate to the shell, as defined in
+  [PATH.md](PATH.md).
+- It MUST NOT edit `/etc` or any file not owned by the user for a user-scope
+  installation.
+- It MUST use a marked, idempotent block; MUST preserve the file mode and
+  newline style; MUST write atomically; and MUST quote the directory safely.
+- It MUST follow a symlinked profile to its target and keep the symlink.
+- It MUST record each change in `integration.path_entries` with the directory,
+  shell, profile, marker, digest, whether it created the file, a backup path, and
+  a status.
+- It MUST NOT source the user's profile automatically during installation.
+- If the shell is unknown, the profile is not writable, or the directory is
+  already present, it MUST NOT fail the installation; it MUST report the result
+  and print the exact line to add.
+- Uninstall MUST remove only the managed block. If the runtime created the file
+  and it contains nothing else, it MAY remove the file. If the user edited the
+  block, the runtime MUST leave it and report the lines.
+- `--dry-run` MUST print the block and target profile without writing.
+
+### 10.5 Integration rules
 
 - Desktop files MUST set an absolute `Exec` path unless the program is on PATH
   by design.
 - Icon caches and desktop databases MUST be refreshed when their tools exist;
   missing tools MUST NOT fail installation.
 - Service installation MUST use `systemctl --user` for user scope and the system
-  manager for global scope.
+  manager for global scope. Unit files MUST use absolute executable paths.
 - PATH and environment modifications MUST be reversible and recorded.
 
 ---
@@ -543,7 +633,8 @@ removed only after a successful uninstall or rollback.
 `<app>` is a filesystem-safe encoding of the application identifier. The registry
 MUST be protected by a lock and replaced atomically. A record MAY also be
 published in the installation prefix for the application to read, but the
-canonical copy is above.
+canonical copy is above. The user state directory MAY be overridden with
+`LSINST_STATE_HOME`; the default is the XDG state location.
 
 ### 11.3 Schema
 
@@ -559,13 +650,14 @@ canonical copy is above.
   "update_policy": "self",
   "channel": "stable",
   "prefix": "/home/user/.local",
+  "layout": "xdg",
   "paths": {
     "bin": "/home/user/.local/bin",
-    "data": "/home/user/.local/share",
-    "config": "/home/user/.config",
-    "state": "/home/user/.local/state",
-    "cache": "/home/user/.cache",
-    "lib": "/home/user/.local/lib"
+    "data": "/home/user/.local/share/example",
+    "config": "/home/user/.config/example",
+    "state": "/home/user/.local/state/example",
+    "cache": "/home/user/.cache/example",
+    "lib": "/home/user/.local/share/example/lib"
   },
   "source": {
     "provider": "github",
@@ -590,7 +682,18 @@ canonical copy is above.
     "desktop": ["/home/user/.local/share/applications/app.desktop"],
     "icons": ["/home/user/.local/share/icons/hicolor/256x256/apps/app.png"],
     "services": [],
-    "path_entries": [],
+    "path_entries": [
+      {
+        "dir": "/home/user/.local/bin",
+        "shell": "zsh",
+        "profile": "/home/user/.zprofile",
+        "marker": "lsinst path",
+        "digest": "sha256:...",
+        "created_file": false,
+        "backup": "/home/user/.local/state/lsinst/backups/example.zprofile.bak",
+        "status": "added"
+      }
+    ],
     "env": []
   },
   "created_at": "2026-12-11T00:00:00Z",
@@ -613,7 +716,8 @@ Fields:
 | `update_policy` | MUST | `self`, `package_manager`, `manual`, or `none`. |
 | `channel` | SHOULD | Channel used for the installation. |
 | `prefix` | MUST | Installation prefix for file methods. |
-| `paths` | MUST | Resolved standard paths. |
+| `layout` | SHOULD | Layout preset used (`xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, `custom`). |
+| `paths` | MUST | Resolved purpose directories. |
 | `source` | SHOULD | Provenance of the installed artifact. |
 | `components` | MUST | Selected components and versions. |
 | `files` | MUST for file methods | Absolute paths, digests, modes. MAY be omitted for package-managed copies. |
@@ -625,6 +729,11 @@ Fields:
 
 `files[].type` is `file`, `symlink`, or `dir`. A symlink MUST include `target`.
 Paths MUST be absolute and normalized. File digests MUST be SHA-256.
+
+`integration.path_entries[]` entries MUST include `dir`, `shell`, `profile`,
+`marker`, `digest`, `created_file`, and `status`. `backup` is RECOMMENDED.
+`status` is one of `added`, `already_present`, `declined`, `unsupported`, or
+`failed`.
 
 ### 11.4 Atomicity
 
@@ -680,11 +789,13 @@ recorded source when available. It MUST NOT silently install a different version
 
 1. `pre_uninstall`.
 2. Refuse when `managed_by` is set; advise the package manager command.
-3. Remove recorded files and integration, in reverse dependency order.
-4. Remove empty directories created by the installation.
-5. `post_uninstall`.
-6. Remove the record and registry entry.
-7. User data and configuration MUST be preserved unless the user explicitly
+3. Remove managed PATH blocks recorded in `integration.path_entries`, leaving
+   user edits and any block whose digest no longer matches.
+4. Remove recorded files and integration, in reverse dependency order.
+5. Remove empty directories created by the installation.
+6. `post_uninstall`.
+7. Remove the record and registry entry.
+8. User data and configuration MUST be preserved unless the user explicitly
    requests removal.
 
 ### 12.6 Rollback
@@ -819,6 +930,12 @@ installer.pipeline{
 `--yes`, `--dry-run`, `--offline`, `--allow-unverified`, `--json`, `--log-file`,
 `--no-color`.
 
+Layout flags: `--layout KIND`, `--bindir DIR`, `--libdir DIR`, `--datadir DIR`,
+`--configdir DIR`, `--statedir DIR`, `--cachedir DIR`.
+
+PATH flags: `--add-path`, `--no-add-path`,
+`--path-target login|rc|both|file|auto`, `--path-profile FILE`, `--shell NAME`.
+
 For baking and packaging: `-o OUT` names a baked installer; `--format LIST`
 selects outputs such as `tar`, `deb`, `rpm`, `pacman`, or `apk`; `--out DIR`
 selects the output directory; `--skip-pipeline` uses existing artifacts without
@@ -886,6 +1003,9 @@ prompt.
    MUST fail closed when a required signature is invalid.
 10. Environment variables that change trust boundaries MUST be ignored in
     privileged contexts.
+11. PATH integration MUST edit only user-owned profiles, use a marked atomic
+    block, quote the directory safely, follow symlinks to their target, and
+    MUST NOT run with elevated privileges.
 
 ---
 
@@ -935,11 +1055,17 @@ loaded from an installer script are forbidden in LSI 1.0.
     "update_policy": { "enum": ["self", "package_manager", "manual", "none"] },
     "channel": { "type": "string" },
     "prefix": { "type": "string" },
+    "layout": { "enum": ["xdg", "home-bin", "opt", "fhs", "native", "staged", "custom"] },
     "paths": { "type": "object", "additionalProperties": { "type": "string" } },
     "source": { "type": "object" },
     "components": { "type": "array", "items": { "type": "object" } },
     "files": { "type": "array", "items": { "type": "object" } },
-    "integration": { "type": "object" },
+    "integration": {
+      "type": "object",
+      "properties": {
+        "path_entries": { "type": "array", "items": { "type": "object" } }
+      }
+    },
     "created_at": { "type": "string", "format": "date-time" },
     "updated_at": { "type": "string", "format": "date-time" },
     "generator": { "type": "string" },
@@ -957,7 +1083,10 @@ loaded from an installer script are forbidden in LSI 1.0.
 | `ctx.method` | Selected method. |
 | `ctx.managed_by` | Package manager that owns the copy, or nil. |
 | `ctx.prefix` | Install prefix. |
-| `ctx.paths` | Resolved standard paths. |
+| `ctx.layout` | Resolved layout kind. |
+| `ctx.paths` | Resolved purpose directories. |
+| `ctx.shell` | Target shell for PATH integration. |
+| `ctx.path_profile` | Target profile for PATH integration, when resolved. |
 | `ctx.version` | Version being installed. |
 | `ctx.channel` | Channel being followed. |
 | `ctx.previous` | Previous record, when upgrading. |
@@ -974,6 +1103,7 @@ Context methods:
 | `ctx:download(spec)` | Fetch and verify an artifact. |
 | `ctx:unpack(spec)` | Extract an archive into staging. |
 | `ctx:install_files(actions)` | Apply file and integration actions. |
+| `ctx:integrate_path(spec)` | Detect the shell/profile and add or remove a managed PATH block. |
 | `ctx:remove_files(actions)` | Remove recorded files. |
 | `ctx:run(spec)` | Run an argv command with declared capability. |
 | `ctx:elevate(spec)` | Run one action with elevation. |
@@ -1019,3 +1149,9 @@ installer.component{
 
 installer.pages{ "welcome", "scope", "directory", "review", "progress", "finish" }
 ```
+
+## Appendix F. Informative developer guidance
+
+Application authors should read [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md)
+for recommended configuration, data, state, cache, plugin, and library search
+paths. It is informative and does not change the normative requirements above.
