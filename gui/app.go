@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -395,15 +396,34 @@ func indexOf(l []string, s string) int {
 	return 0
 }
 
+// browse lets the person pick a folder. FLTK's own chooser is used rather than the
+// native one: the native chooser needs GTK at run time and stays blank without it.
+// It runs from the main loop, not from inside the button's event handler.
 func (a *app) browse() {
-	fc := fltk.NewNativeFileChooser()
-	defer fc.Destroy()
-	fc.SetTitle("Choose the install location")
-	fc.SetType(fltk.NativeFileChooser_BROWSE_DIRECTORY)
-	fc.SetDirectory(a.prefix.Value())
-	if fc.Show() == 0 && fc.Count() > 0 {
-		a.prefix.SetValue(fc.Filenames()[0])
+	start := strings.TrimSpace(a.prefix.Value())
+	// open at the nearest folder that exists and can be read
+	for start != "" && start != "/" {
+		if _, err := os.ReadDir(start); err == nil {
+			break
+		}
+		start = filepath.Dir(start)
 	}
+	if start == "" || start == "." {
+		start, _ = os.UserHomeDir()
+	}
+	start = strings.TrimRight(start, "/") + "/"
+	fltk.AddTimeout(0.01, func() {
+		fc := fltk.NewFileChooser(start, "*", fltk.FileChooser_DIRECTORY|fltk.FileChooser_CREATE, "Choose the install location")
+		defer fc.Destroy()
+		fc.Show()
+		for fc.Shown() {
+			fltk.Wait(0.05)
+		}
+		if sel := fc.Selection(); len(sel) > 0 && sel[0] != "" {
+			a.prefix.SetValue(strings.TrimRight(sel[0], "/"))
+			a.prefix.Redraw()
+		}
+	})
 }
 
 func (a *app) setScope(scope string) {

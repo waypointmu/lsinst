@@ -920,12 +920,28 @@ func stagePath(stage, name string) (string, error) {
 	return path, nil
 }
 
+// destPath resolves an install destination. A plain relative name is under the
+// prefix. A name that starts with $bin, $lib, $data or $config is under that
+// directory of the layout, which may lie outside the prefix (a program in
+// ~/.local/bin with its data in ~/.myapp, say).
 func destPath(l layout.Layout, name string) (string, error) {
 	if name == "" {
 		return "", errors.New("lifecycle: empty destination path")
 	}
 	if filepath.IsAbs(name) {
 		return "", fmt.Errorf("lifecycle: destination path must be relative: %s", name)
+	}
+	if strings.HasPrefix(name, "$") {
+		head, rest, _ := strings.Cut(name[1:], "/")
+		base := map[string]string{"bin": l.Bin, "lib": l.Lib, "data": l.Data, "config": l.Config}[head]
+		if base == "" {
+			return "", fmt.Errorf("lifecycle: unknown destination %q (use $bin, $lib, $data or $config)", "$"+head)
+		}
+		path := filepath.Join(base, rest)
+		if !within(base, path) {
+			return "", fmt.Errorf("lifecycle: destination escapes %s: %s", head, name)
+		}
+		return path, nil
 	}
 	path := filepath.Join(l.Prefix, name)
 	if !within(l.Prefix, path) {

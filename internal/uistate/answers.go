@@ -85,8 +85,14 @@ func Summary(d Description, a Answers, order []string) []Line {
 	lines := []Line{
 		{"Install for", scope},
 		{"Location", d.Prefix},
-		{"Components", strings.Join(names, ", ")},
 	}
+	// when the layout splits programs and data across folders, say where each goes
+	for _, w := range []struct{ label, key string }{{"Programs", "bin"}, {"Libraries", "lib"}, {"Data", "data"}} {
+		if p := d.Paths[w.key]; p != "" && !strings.HasPrefix(p, d.Prefix+"/") && p != d.Prefix {
+			lines = append(lines, Line{w.label, p})
+		}
+	}
+	lines = append(lines, Line{"Components", strings.Join(names, ", ")})
 	if a.AddPath == nil || *a.AddPath {
 		lines = append(lines, Line{"PATH", "add the program directory to PATH"})
 	} else {

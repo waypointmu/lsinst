@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/waypointmu/lsinst/internal/layout"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/record"
 )
@@ -192,5 +193,26 @@ func TestOptionOffSkipsShortcut(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".local", "share", "applications", "t-app.desktop")); err == nil {
 		t.Fatal("shortcut was created though the option was off")
+	}
+}
+
+func TestDestPathPurposes(t *testing.T) {
+	l := layout.Layout{Prefix: "/home/u/.local", Bin: "/home/u/.local/bin", Lib: "/home/u/.myapp/lib/x", Data: "/home/u/.myapp"}
+	cases := map[string]string{
+		"share/a":    "/home/u/.local/share/a",
+		"$bin/prog":  "/home/u/.local/bin/prog",
+		"$lib":       "/home/u/.myapp/lib/x",
+		"$lib/tf":    "/home/u/.myapp/lib/x/tf",
+		"$data/libs": "/home/u/.myapp/libs",
+	}
+	for in, want := range cases {
+		if got, err := destPath(l, in); err != nil || got != want {
+			t.Errorf("%s: got %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"../x", "$lib/../../x", "$nope/x", "/abs"} {
+		if _, err := destPath(l, bad); err == nil {
+			t.Errorf("%s should be refused", bad)
+		}
 	}
 }
