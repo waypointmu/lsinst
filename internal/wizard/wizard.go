@@ -7,24 +7,18 @@ package wizard
 import (
 	"context"
 	"sort"
-	"strings"
 
 	"github.com/waypointmu/lsinst/internal/front"
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/record"
+	"github.com/waypointmu/lsinst/internal/uistate"
 )
 
-type Answers struct {
-	Scope      string            `json:"scope,omitempty"`
-	Prefix     string            `json:"prefix,omitempty"`
-	Components []string          `json:"components,omitempty"`
-	Exclude    []string          `json:"exclude,omitempty"`
-	Options    map[string]string `json:"options,omitempty"`
-	// AddPath is nil until answered; the default is to add.
-	AddPath *bool  `json:"add_path,omitempty"`
-	Source  string `json:"source,omitempty"`
-}
+type (
+	Answers = uistate.Answers
+	Preview = uistate.Preview
+)
 
 type Session struct {
 	Script *lua.Script
@@ -73,15 +67,6 @@ func (s *Session) Describe(a Answers) (lifecycle.Description, error) {
 	return e.Describe()
 }
 
-type Preview struct {
-	Order  []string            `json:"order"`
-	Chosen []string            `json:"chosen"`
-	Locked map[string][]string `json:"locked,omitempty"`
-	// Needed lists, for every component in the install, the components that need it.
-	Needed map[string][]string `json:"needed,omitempty"`
-	Error  string              `json:"error,omitempty"`
-}
-
 // Preview says what installing the chosen components would involve: the order,
 // and which extra components are pulled in and by what.
 func (s *Session) Preview(a Answers, want []string) (Preview, error) {
@@ -115,41 +100,4 @@ func (s *Session) Install(ctx context.Context, a Answers, f front.Front) error {
 		return err
 	}
 	return e.Install(ctx)
-}
-
-// Args renders the answers as the command-line flags for an unattended run,
-// which is also how an elevated process is started.
-func (a Answers) Args() []string {
-	args := []string{"--yes"}
-	if a.Scope != "" {
-		args = append(args, "--scope", a.Scope)
-	}
-	if a.Prefix != "" {
-		args = append(args, "--prefix", a.Prefix)
-	}
-	if len(a.Components) > 0 {
-		args = append(args, "--component", strings.Join(a.Components, ","))
-	}
-	if len(a.Exclude) > 0 {
-		args = append(args, "--exclude", strings.Join(a.Exclude, ","))
-	}
-	keys := make([]string, 0, len(a.Options))
-	for k := range a.Options {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		args = append(args, "--opt", k+"="+a.Options[k])
-	}
-	if a.AddPath != nil {
-		if *a.AddPath {
-			args = append(args, "--add-path")
-		} else {
-			args = append(args, "--no-add-path")
-		}
-	}
-	if a.Source != "" && a.Source != "auto" {
-		args = append(args, "--source", a.Source)
-	}
-	return args
 }

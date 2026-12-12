@@ -100,17 +100,17 @@ func TestComponentsTreeAndDependencies(t *testing.T) {
 			t.Errorf("components view lacks %q:\n%s", s, v)
 		}
 	}
-	if !m.installed()["tf"] || m.installed()["editor"] {
-		t.Fatalf("installed = %v", m.installed())
+	if !m.tree.Installed()["tf"] || m.tree.Installed()["editor"] {
+		t.Fatalf("installed = %v", m.tree.Installed())
 	}
 	// move to Object Editor (rows: gui, tui, libs, tf, editor) and tick it: pulls in gui
 	press(m, "down", "down", "down", "down", "space")
-	if !m.installed()["editor"] || !m.installed()["gui"] {
-		t.Fatalf("editor not selected: %v", m.installed())
+	if !m.tree.Installed()["editor"] || !m.tree.Installed()["gui"] {
+		t.Fatalf("editor not selected: %v", m.tree.Installed())
 	}
 	// the GUI cannot now be unticked, the editor needs it
 	press(m, "up", "up", "up", "up", "space")
-	if !m.installed()["gui"] || !strings.Contains(m.status, "needed by") {
+	if !m.tree.Installed()["gui"] || !strings.Contains(m.status, "needed by") {
 		t.Fatalf("gui was unticked though editor needs it (status %q)", m.status)
 	}
 }
@@ -122,11 +122,11 @@ func TestNoGraphicalSessionDisablesGUIComponents(t *testing.T) {
 	if !strings.Contains(v, "needs a graphical session") {
 		t.Errorf("view should say why the GUI client is off:\n%s", v)
 	}
-	if m.installed()["gui"] {
+	if m.tree.Installed()["gui"] {
 		t.Error("gui must not be selected without a graphical session")
 	}
 	press(m, "down", "down", "down", "down", "space")
-	if m.installed()["editor"] {
+	if m.tree.Installed()["editor"] {
 		t.Error("editor needs the GUI client and must stay off")
 	}
 }

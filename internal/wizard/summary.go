@@ -7,62 +7,15 @@ import (
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/lifecycle"
+	"github.com/waypointmu/lsinst/internal/uistate"
 )
 
-type Line struct{ Label, Value string }
+type Line = uistate.Line
 
-// Summary is the review page: what is about to happen, in plain words.
+// Summary is the review page.
 func Summary(d lifecycle.Description, a Answers, order []string) []Line {
-	titles := map[string]string{}
-	for _, c := range d.Components {
-		titles[c.ID] = c.Title
-	}
-	var names []string
-	for _, id := range order {
-		names = append(names, titles[id])
-	}
-	scope := "Just me"
-	if a.Scope == "global" {
-		scope = "Everyone on this computer"
-	}
-	lines := []Line{
-		{"Install for", scope},
-		{"Location", d.Prefix},
-		{"Components", strings.Join(names, ", ")},
-	}
-	if a.AddPath == nil || *a.AddPath {
-		lines = append(lines, Line{"PATH", "add the program directory to PATH"})
-	} else {
-		lines = append(lines, Line{"PATH", "leave unchanged"})
-	}
-	for _, o := range d.Options {
-		if o.Hidden {
-			continue
-		}
-		v, ok := a.Options[o.ID]
-		if !ok {
-			v = o.Default
-		}
-		switch o.Type {
-		case "bool":
-			if v == "true" {
-				v = "yes"
-			} else {
-				v = "no"
-			}
-		case "choice":
-			for _, c := range o.Choices {
-				if c.Value == v {
-					v = c.Label
-				}
-			}
-		}
-		lines = append(lines, Line{o.Label, v})
-	}
-	return lines
+	return uistate.Summary(d, a, order)
 }
-
-func (l Line) String() string { return fmt.Sprintf("%-12s %s", l.Label+":", l.Value) }
 
 // Launch starts the program the script offers at the end of an install, detached
 // from the installer. $bin, $lib, $data, $config, $prefix and $home in argv are

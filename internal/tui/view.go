@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/waypointmu/lsinst/internal/wizard"
+	"github.com/waypointmu/lsinst/internal/uistate"
 )
 
 const (
@@ -112,7 +112,7 @@ func (m *model) welcome(w int) string {
 func (m *model) components(w, h int) string {
 	var b strings.Builder
 	b.WriteString(m.heading("Select components", "Choose what to install."))
-	in := m.installed()
+	t := m.tree
 	listH := h - 9
 	if listH < 4 {
 		listH = 4
@@ -121,50 +121,23 @@ func (m *model) components(w, h int) string {
 	if m.cursor >= listH {
 		start = m.cursor - listH + 1
 	}
-	for i := start; i < len(m.rows) && i < start+listH; i++ {
-		r := m.rows[i]
-		mark := "[ ]"
-		suffix := ""
+	for i := start; i < len(t.Rows) && i < start+listH; i++ {
+		r := t.Rows[i]
+		mark := [3]string{"[ ]", "[-]", "[x]"}[t.State(r.Info)]
+		note := t.Note(r.Info)
 		style := m.st.row
-		switch {
-		case r.c.Unavailable != "":
+		if note != "" && !r.Info.Group {
 			style = m.st.locked
-			suffix = "  — " + r.c.Unavailable
-		case r.c.Group:
-			on, total := 0, 0
-			for _, id := range m.leaves(r.c) {
-				if m.available(id) {
-					total++
-					if in[id] {
-						on++
-					}
-				}
-			}
-			switch {
-			case total > 0 && on == total:
-				mark = "[x]"
-			case on > 0:
-				mark = "[-]"
-			}
-		case in[r.c.ID]:
-			mark = "[x]"
-			if by := m.prev.Locked[r.c.ID]; len(by) > 0 {
-				style = m.st.locked
-				suffix = "  — needed by " + strings.Join(by, ", ")
-			} else if r.c.Required {
-				style = m.st.locked
-				suffix = "  — required"
-			}
+			note = "  — " + note
 		}
 		arrow := "  "
-		if r.c.Group {
+		if r.Info.Group {
 			arrow = "▾ "
-			if m.collapsed[r.c.ID] {
+			if t.Collapsed[r.Info.ID] {
 				arrow = "▸ "
 			}
 		}
-		line := strings.Repeat("    ", r.indent) + mark + " " + arrow + r.c.Title + suffix
-		line = truncate(line, w)
+		line := truncate(strings.Repeat("    ", r.Indent)+mark+" "+arrow+r.Info.Title+note, w)
 		if i == m.cursor {
 			line = m.st.rowOn.Render(padTo(line, w))
 		} else {
@@ -174,8 +147,8 @@ func (m *model) components(w, h int) string {
 	}
 	b.WriteString("\n")
 	desc := ""
-	if m.cursor < len(m.rows) {
-		desc = m.rows[m.cursor].c.Description
+	if m.cursor < len(t.Rows) {
+		desc = t.Rows[m.cursor].Info.Description
 	}
 	if m.status != "" {
 		b.WriteString(m.st.bad.Render(wrap(m.status, w)))
@@ -261,7 +234,7 @@ func (m *model) options(w int) string {
 func (m *model) review(w int) string {
 	var b strings.Builder
 	b.WriteString(m.heading("Ready to install", "Check these details, then press Enter to install."))
-	for _, l := range wizard.Summary(m.d, m.answers(), m.prev.Order) {
+	for _, l := range uistate.Summary(m.d, m.answers(), m.tree.Current.Order) {
 		b.WriteString(m.st.dim.Render(fmt.Sprintf("%-13s", l.Label)) + " " + wrap(l.Value, w-14) + "\n")
 	}
 	b.WriteString("\n" + m.st.dim.Render("Same thing, unattended:") + "\n")

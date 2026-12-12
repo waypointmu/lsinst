@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"os/exec"
-	"sort"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/waypointmu/lsinst/internal/front"
 	"github.com/waypointmu/lsinst/internal/lifecycle"
+	"github.com/waypointmu/lsinst/internal/uistate"
 	"github.com/waypointmu/lsinst/internal/wizard"
 )
 
@@ -26,11 +26,6 @@ type Config struct {
 	Answers wizard.Answers
 	Stdin   io.Reader
 	Stdout  io.Writer
-}
-
-type row struct {
-	c      lifecycle.ComponentInfo
-	indent int
 }
 
 type model struct {
@@ -46,11 +41,8 @@ type model struct {
 	status string
 
 	// components
-	rows      []row
-	cursor    int
-	collapsed map[string]bool
-	chosen    map[string]bool
-	prev      wizard.Preview
+	tree   *uistate.Tree
+	cursor int
 
 	// location and options
 	field  int
@@ -105,17 +97,16 @@ func Run(cfg Config) error {
 
 func newModel(cfg Config, d lifecycle.Description) *model {
 	th := newTheme(d.UI.Accent)
-	m := &model{cfg: cfg, d: d, a: cfg.Answers, th: th, st: th.styles(), pages: d.Pages,
-		collapsed: map[string]bool{}, chosen: map[string]bool{}}
+	m := &model{cfg: cfg, d: d, a: cfg.Answers, th: th, st: th.styles(), pages: d.Pages}
 	if m.a.Scope == "" {
 		m.a.Scope = "user"
 	}
 	if m.a.Options == nil {
 		m.a.Options = map[string]string{}
 	}
-	for _, id := range firstNonEmpty(m.a.Components, d.Defaults) {
-		m.chosen[id] = true
-	}
+	m.tree = uistate.NewTree(d, m.a.Components, func(want []string) (uistate.Preview, error) {
+		return cfg.Session.Preview(m.a, want)
+	})
 	m.prefix = textinput.New()
 	m.prefix.Prompt = ""
 	m.prefix.CharLimit = 400
@@ -125,145 +116,12 @@ func newModel(cfg Config, d lifecycle.Description) *model {
 	if d.Launch != nil {
 		m.launch = d.Launch.Default
 	}
-	m.rebuild()
 	return m
 }
 
 func (m *model) Init() tea.Cmd { return nil }
 
 func (m *model) pageName() string { return m.pages[m.page] }
-
-func (m *model) rebuild() {
-	m.rows = m.rows[:0]
-	var walk func(parent string, depth int)
-	walk = func(parent string, depth int) {
-		for _, c := range m.d.Components {
-			if c.Parent != parent {
-				continue
-			}
-			m.rows = append(m.rows, row{c, depth})
-			if c.Group && !m.collapsed[c.ID] {
-				walk(c.ID, depth+1)
-			}
-		}
-	}
-	walk("", 0)
-	if m.cursor >= len(m.rows) {
-		m.cursor = len(m.rows) - 1
-	}
-	if m.cursor < 0 {
-		m.cursor = 0
-	}
-	p, _ := m.cfg.Session.Preview(m.a, m.wanted())
-	m.prev = p
-}
-
-func (m *model) wanted() []string {
-	var out []string
-	for id, v := range m.chosen {
-		if v {
-			out = append(out, id)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func (m *model) installed() map[string]bool {
-	in := map[string]bool{}
-	for _, id := range m.prev.Order {
-		in[id] = true
-	}
-	return in
-}
-
-func (m *model) leaves(c lifecycle.ComponentInfo) []string {
-	if !c.Group {
-		return []string{c.ID}
-	}
-	var out []string
-	for _, o := range m.d.Components {
-		if o.Parent == c.ID {
-			out = append(out, m.leaves(o)...)
-		}
-	}
-	return out
-}
-
-func (m *model) available(id string) bool {
-	for _, c := range m.d.Components {
-		if c.ID == id {
-			return c.Unavailable == ""
-		}
-	}
-	return false
-}
-
-func (m *model) toggle() {
-	if m.cursor >= len(m.rows) {
-		return
-	}
-	c := m.rows[m.cursor].c
-	if c.Unavailable != "" {
-		m.status = c.Title + " is not available: " + c.Unavailable
-		return
-	}
-	in := m.installed()
-	var leaves []string
-	for _, id := range m.leaves(c) {
-		if m.available(id) {
-			leaves = append(leaves, id)
-		}
-	}
-	allOn := len(leaves) > 0
-	for _, id := range leaves {
-		if !in[id] {
-			allOn = false
-		}
-	}
-	old := map[string]bool{}
-	for k, v := range m.chosen {
-		old[k] = v
-	}
-	m.status = ""
-	for _, id := range leaves {
-		if allOn {
-			if by := m.prev.Needed[id]; len(by) > 0 {
-				m.status = id + " is needed by " + strings.Join(by, ", ")
-				continue
-			}
-			delete(m.chosen, id)
-		} else {
-			m.chosen[id] = true
-		}
-	}
-	m.rebuild()
-	if m.prev.Error != "" {
-		m.status = m.prev.Error
-		m.chosen = old
-		m.rebuild()
-	}
-}
-
-func (m *model) setAll(on bool) {
-	m.chosen = map[string]bool{}
-	if on {
-		for _, c := range m.d.Components {
-			if !c.Group && c.Unavailable == "" {
-				m.chosen[c.ID] = true
-			}
-		}
-	}
-	m.rebuild()
-}
-
-func (m *model) setDefaults() {
-	m.chosen = map[string]bool{}
-	for _, id := range m.d.Defaults {
-		m.chosen[id] = true
-	}
-	m.rebuild()
-}
 
 // redescribe reloads the description after the scope changed, which can change
 // which components are available and where the program goes.
@@ -277,17 +135,12 @@ func (m *model) redescribe() {
 	}
 	m.d = d
 	m.prefix.SetValue(d.Prefix)
-	for id := range m.chosen {
-		if !m.available(id) {
-			delete(m.chosen, id)
-		}
-	}
-	m.rebuild()
+	m.tree.Reset(d)
 }
 
 func (m *model) answers() wizard.Answers {
 	a := m.a
-	a.Components = m.wanted()
+	a.Components = m.tree.Wanted()
 	a.Prefix = strings.TrimSpace(m.prefix.Value())
 	if a.Prefix == m.d.Prefix {
 		a.Prefix = ""
@@ -315,12 +168,8 @@ func (m *model) optionValue(o lifecycle.OptionInfo) string {
 func (m *model) next() tea.Cmd {
 	switch m.pageName() {
 	case "components":
-		if m.prev.Error != "" {
-			m.status = m.prev.Error
-			return nil
-		}
-		if len(m.prev.Order) == 0 {
-			m.status = "Choose at least one component."
+		if ok, why := m.tree.Ready(); !ok {
+			m.status = why
 			return nil
 		}
 	case "location":
@@ -521,31 +370,41 @@ func (m *model) typingKey(k tea.KeyMsg) tea.Cmd {
 }
 
 func (m *model) componentsKey(s string) tea.Cmd {
+	t := m.tree
 	switch s {
 	case "up", "k":
 		if m.cursor > 0 {
 			m.cursor--
 		}
 	case "down", "j":
-		if m.cursor < len(m.rows)-1 {
+		if m.cursor < len(t.Rows)-1 {
 			m.cursor++
 		}
 	case " ", "x":
-		m.toggle()
+		t.Toggle(m.cursor)
+		m.status = t.Status
 	case "a":
-		m.setAll(true)
+		t.SetAll(true)
 	case "d":
-		m.setDefaults()
+		t.SetDefaults()
 	case "n":
-		m.setAll(false)
-	case "left", "right", "e":
-		if m.cursor < len(m.rows) && m.rows[m.cursor].c.Group {
-			id := m.rows[m.cursor].c.ID
-			m.collapsed[id] = s == "left" || (s == "e" && !m.collapsed[id])
-			m.rebuild()
+		t.SetAll(false)
+	case "left":
+		t.Fold(m.cursor, true)
+	case "right":
+		t.Fold(m.cursor, false)
+	case "e":
+		if m.cursor < len(t.Rows) && t.Rows[m.cursor].Info.Group {
+			t.Fold(m.cursor, !t.Collapsed[t.Rows[m.cursor].Info.ID])
 		}
 	case "enter", "tab":
 		return m.next()
+	}
+	if m.cursor >= len(t.Rows) {
+		m.cursor = len(t.Rows) - 1
+	}
+	if m.cursor < 0 {
+		m.cursor = 0
 	}
 	return nil
 }
