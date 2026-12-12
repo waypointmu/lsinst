@@ -1,87 +1,84 @@
 # Validation report
 
-Date: 2026-12-11
-Commit: `16140de` plus the current validation harness
-Environment: macOS arm64, Docker/OrbStack, Go 1.27.4, FreeRDP 2/3
+Date: 2026-12-12. Environment: macOS arm64 host, Docker (linux/amd64 containers), Go 1.27.4.
+The product used for these tests is an installer built with lsinst for a real application
+(a terminal client, a desktop client, and four signed libraries); its package and the test
+bench live outside this repository, in `lsinst-tests`.
 
-## Console installation matrix
+## Unit and integration tests
 
-| Distribution | Image | User install | Global install | Notes |
-|---|---|---|---|---|
-| Debian 12 | `debian:bookworm-slim` | pass | pass | non-root user + global root |
-| Ubuntu 24.04 | `ubuntu:24.04` | pass | pass | root-mode container |
-| Fedora 45 | `fedora:latest` | pass | pass | root-mode container |
-| Arch Linux | `archlinux:base` | pass | pass | amd64 image under emulation |
-| Alpine 3.20 | `alpine:3.20` | pass | pass | musl, `ash` login shell |
+`make check` (gofmt, vet, `go test ./...`): resolver (dependencies, alternatives, conflicts,
+cycles, unavailable components, groups), component tree state machine, Lua scripting
+(groups, options, tools, generated components, `when`, hooks, shortcuts), source modes
+(bundled, fetch, auto, offline, fallback), session protocol, event stream, terminal UI model,
+container format, and a neutrality test that fails if the framework names a product.
 
-Each run covers: plan JSON, doctor JSON, user install, desktop entry install and
-validation, maintenance file, record, list, uninstall, PATH block add/remove,
-global install to `/usr/local`, global record, and global uninstall.
+## Unattended installs
 
-## Window manager / RDP matrix
+User and global installs, a second install over the first, `--component`/`--exclude`,
+uninstall, and cleanup of the extracted installer, on:
 
-| Distribution | Window manager | Image | RDP verified | User visual test |
-|---|---|---|---|---|
-| Ubuntu 24.04 | Openbox | `linuxserver/rdesktop:ubuntu-openbox` | yes, FreeRDP under Xvfb | pending |
-| Ubuntu 24.04 | i3 | `linuxserver/rdesktop:ubuntu-i3` | not run | available |
-| Ubuntu 24.04 | XFCE | `linuxserver/rdesktop:ubuntu-xfce` | not run | available |
-| Ubuntu 24.04 | KDE | `linuxserver/rdesktop:ubuntu-kde` | not run | available |
-| Ubuntu 24.04 | MATE | `linuxserver/rdesktop:ubuntu-mate` | not run | available |
-| Ubuntu 24.04 | IceWM | `linuxserver/rdesktop:ubuntu-icewm` | not run | available |
+| Distribution | User | Global |
+|---|---|---|
+| Debian 12 | pass | pass |
+| Ubuntu 24.04 | pass | pass |
+| Fedora (latest) | pass | pass |
+| Arch Linux | pass | pass |
+| Alpine 3.20 (musl) | pass | pass |
 
-The Openbox verification connected with FreeRDP, started the xrdp session, ran
-Openbox, opened an xterm, and captured the rendering. Openbox has a black
-desktop with no windows, so the first screenshot was black; the xterm confirms
-the session is live.
+## Terminal wizard
 
-![Ubuntu Openbox over RDP](validation/ubuntu-openbox-rdp.png)
+The full-screen wizard was driven through a pseudo-terminal on Ubuntu 24.04: every page
+appears, graphical-only components are marked unavailable without a display, dependencies are
+locked, the review shows the equivalent unattended command line, and the install finishes
+(including downloading newer signed libraries through the bundled tool).
 
-LinuxServer has deprecated the non-Ubuntu `rdesktop` tags. Debian, Fedora, Arch,
-and Alpine are validated as console installers; their window-manager images are
-not currently available from that project.
+## Graphical wizard
 
-## How to reproduce
+Started the way a file manager starts a program (no arguments, no terminal) under Xvfb with
+Openbox, and walked from the welcome page through installation to the finish page with
+screenshots at each step. Global scope without a polkit agent ends on a clear failure page
+with the `sudo` command to run instead.
 
-```sh
-make check
-make e2e-docker
-make e2e-distros
-test/wm/rdp.sh ubuntu-openbox
-```
+## File managers
 
-FreeRDP connection:
+The installer is a static, non-PIE executable, so file managers classify it as an
+executable. On Ubuntu 24.04, with the executable bit set:
 
-```sh
-# Linux
-xfreerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore \
-  /size:1280x800 /dynamic-resolution +auto-reconnect
+| File manager | Activating the file |
+|---|---|
+| Nautilus (GNOME Files) | runs it |
+| Nemo | runs it |
+| Caja | runs it |
+| Thunar | runs it on double-click |
+| PCManFM | asks *Execute* once, then runs it |
+| Dolphin | asks *Execute* once, then runs it |
 
-# macOS
-sdl-freerdp /v:127.0.0.1:3389 /u:abc /p:abc /cert:ignore \
-  /size:1280x800 /dynamic-resolution +auto-reconnect
-```
+Without the executable bit none of them runs it (Nautilus: *there is no app installed for
+Executable files*). Browsers save downloads without the bit, so the first run needs *Allow
+executing file as program* (or `chmod +x`). Packaging the installer in a `.tar.gz` preserves
+the bit.
 
-macOS users should use `sdl-freerdp`, which needs no X11. If using `xfreerdp`,
-launch XQuartz by full path (`open /Applications/Utilities/XQuartz.app`), then
-`export DISPLAY=:0`; XQuartz may require a logout/login after installation.
+## Failure modes
 
-## Cleanup
-
-```sh
-docker rm -f lsinst-wm-ubuntu-openbox
-docker image rm lsinst-e2e lsinst-e2e-debian lsinst-e2e-ubuntu \
-  lsinst-e2e-fedora lsinst-e2e-arch lsinst-e2e-alpine
-```
-
-The E2E scripts run containers with `--rm`. The window-manager script removes its
-temporary verification container before starting the session you test.
+* No terminal and no display: exits with a message (and a line in
+  `~/.cache/lsinst/<app>.log`) instead of failing silently.
+* Damaged or truncated installer: refused with a checksum message before anything runs.
+* `XDG_RUNTIME_DIR` on a `noexec` filesystem: the installer extracts elsewhere.
+* A desktop without the libraries the graphical wizard needs: the text wizard opens in a
+  terminal window, and the reason is logged.
+* A launcher gives a program `/dev/null` as stdin. It is not a terminal; the detection uses a
+  real tty check, which is what makes a double-click open the graphical wizard.
 
 ## Not yet validated
 
-- Graphical LSI wizard under each window manager (the GUI front is not built yet).
-- Wayland compositors (Weston/Sway/GNOME/KDE) and real GNOME/KDE RDP sessions.
-- Windows and macOS GUI fronts.
-- Signed releases and rollback in a live upgrade.
-
-These belong to the M4 GUI and M7 hardening milestones in the
-[development plan](DEVELOPMENT-PLAN.md).
+* GNOME, KDE and XFCE as complete desktop sessions over RDP (the harness exists:
+  `lsinst-tests/test/rdp.sh`); the file-manager results above are from the file managers on a
+  bare window manager.
+* Wayland compositors and XWayland-less sessions.
+* The `pkexec` path with a running polkit agent.
+* arm64: the runtime builds, but the graphical wizard is amd64-only for now.
+* Upgrading an existing install from a signed newer installer, and rollback.
+* The graphical wizard links against Pango, Cairo, GL and Wayland libraries; a stock desktop
+  has them, a minimal system does not, which is what the terminal fallback is for. A build of
+  FLTK without them would remove the dependency.

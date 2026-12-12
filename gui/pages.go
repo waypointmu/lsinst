@@ -310,7 +310,15 @@ func (a *app) buildFinish() {
 			fltk.SetDrawColor(a.p.bad)
 			fltk.DrawPie(x, y+4, 40, 40, 0, 360)
 			text("×", x, y+4, 40, 40, fltk.HELVETICA_BOLD, 28, a.p.bg, fltk.ALIGN_CENTER)
-			text(a.failed, x+60, y, w-60, h, fltk.HELVETICA, 14, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+			text(a.failed, x+60, y, w-60, 140, fltk.HELVETICA, 14, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+			if n := len(a.logs); n > 0 {
+				tail := a.logs
+				if n > 8 {
+					tail = a.logs[n-8:]
+				}
+				fltk.DrawBox(fltk.RFLAT_BOX, x, y+160, w, h-160, a.p.panel)
+				text(strings.Join(tail, "\n"), x+12, y+168, w-24, h-176, fltk.COURIER, 12, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE)
+			}
 			return
 		}
 		fltk.SetDrawColor(a.p.ok)

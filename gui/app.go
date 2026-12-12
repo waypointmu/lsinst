@@ -60,6 +60,7 @@ type app struct {
 
 	bar      *bar
 	step     *fltk.Box
+	logs     []string
 	logBuf   *fltk.TextBuffer
 	logView  *fltk.TextDisplay
 	running  *install
@@ -204,7 +205,7 @@ func (a *app) heading() (string, string) {
 		return "Welcome to " + a.d.Name, firstOf(a.d.UI.Subtitle, "This wizard installs "+a.d.Name+" on your computer.")
 	case "finish":
 		if a.failed != "" {
-			return "Installation failed", "Nothing was left half-installed that the log below does not explain."
+			return "Installation failed", "The installer stopped before it finished."
 		}
 		return "All done", a.d.Name + " is installed."
 	}
@@ -353,6 +354,7 @@ func (a *app) onEvent(ev front.Event) {
 }
 
 func (a *app) appendLog(s string) {
+	a.logs = append(a.logs, s)
 	a.logBuf.Append(s + "\n")
 	a.logView.SetInsertPosition(a.logBuf.Length())
 	a.logView.ShowInsertPosition()
@@ -365,8 +367,9 @@ func (a *app) onExit(err error, proc *install) {
 		if a.failed == "" {
 			a.failed = err.Error()
 		}
-		if strings.Contains(a.failed, "pkexec") || strings.Contains(a.failed, "Not authorized") || strings.Contains(a.failed, "dismissed") {
-			a.failed += "\n\nAdministrator authorisation was refused or is unavailable here. Run:\n  sudo <installer> --yes --scope global"
+		// pkexec exits 126 when the user dismissed the prompt or is not authorised, 127 when it could not ask
+		if code := proc.cmd.ProcessState.ExitCode(); a.a.Scope == "global" && (code == 126 || code == 127) {
+			a.failed += "\n\nAdministrator authorisation was refused or is not available in this session. From a terminal, run:\n  sudo " + a.exe + " --yes --scope global"
 		}
 	}
 	if a.failed == "" {
