@@ -16,7 +16,7 @@ run_one() {
   fi
   # shellcheck disable=SC2086
   docker build $platform_args \
-    -f test/e2e/Dockerfile.matrix \
+    -f ../lsinst-tests/docker/e2e-matrix.Dockerfile \
     --build-arg BASE="$base" \
     --build-arg DISTRO="$name" \
     -t "lsinst-e2e-$name" .

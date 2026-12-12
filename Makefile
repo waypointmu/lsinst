@@ -24,7 +24,7 @@ artifacts:
 	scripts/build-artifacts.sh
 
 e2e-docker: artifacts
-	docker build -f test/e2e/Dockerfile -t lsinst-e2e .
+	docker build -f ../lsinst-tests/docker/e2e.Dockerfile -t lsinst-e2e .
 	docker run --rm lsinst-e2e
 
 e2e-distros:
