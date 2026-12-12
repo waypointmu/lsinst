@@ -900,7 +900,12 @@ func derivePolicy(scope record.Scope, method record.Method, requested string, ma
 }
 
 func ensureDirs(l layout.Layout) error {
-	for _, dir := range []string{l.Bin, l.Lib, l.Data, l.Config, l.State, l.Cache, l.Opt} {
+	// only what the install uses; config, state, cache and opt appear when something is put there
+	dirs := []string{l.Bin, l.Lib, l.Data}
+	if l.Kind == layout.Opt {
+		dirs = append(dirs, l.Opt)
+	}
+	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
