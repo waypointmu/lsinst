@@ -141,6 +141,13 @@ func extractZip(src, dest string) ([]string, error) {
 		return nil, err
 	}
 	defer zr.Close()
+	return ExtractZipReader(&zr.Reader, dest)
+}
+
+func ExtractZipReader(zr *zip.Reader, dest string) ([]string, error) {
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return nil, err
+	}
 	var out []string
 	var total int64
 	if len(zr.File) > maxEntries {
@@ -205,6 +212,9 @@ func extractZip(src, dest string) ([]string, error) {
 		}
 		rc.Close()
 		if err := outFile.Close(); err != nil {
+			return nil, err
+		}
+		if err := os.Chmod(target, mode); err != nil {
 			return nil, err
 		}
 		out = append(out, target)

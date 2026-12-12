@@ -40,6 +40,7 @@ type Source struct {
 	URL       string
 	Asset     string
 	Checksums string
+	Version   string
 	Channels  map[string]string
 }
 
@@ -100,14 +101,21 @@ type Update struct {
 }
 
 type Component struct {
-	ID       string
-	Title    string
-	Default  bool
-	Source   Source
-	Payload  Payload
-	Install  Install
-	Requires Requires
-	Update   Update
+	ID                 string
+	Title              string
+	Description        string
+	Group              string
+	Parent             string
+	Default            bool
+	Required           bool
+	RequiresGUI        bool
+	RequiresComponents []string
+	Scopes             []string
+	Source             Source
+	Payload            Payload
+	Install            Install
+	Requires           Requires
+	Update             Update
 }
 
 type PipelineStep struct {

@@ -127,8 +127,9 @@ type Source struct {
 }
 
 type Component struct {
-	ID      string `json:"id"`
-	Version string `json:"version"`
+	ID      string  `json:"id"`
+	Version string  `json:"version"`
+	Source  *Source `json:"source,omitempty"`
 }
 
 type FileEntry struct {

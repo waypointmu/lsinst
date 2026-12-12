@@ -62,14 +62,15 @@ type Context struct {
 }
 
 type Script struct {
-	L           *glua.LState
-	Product     *model.Product
-	Hooks       map[string]*glua.LFunction
-	dir         string
-	host        Host
-	assetByKey  map[string]model.Asset
-	assetByPath map[string]model.Asset
-	currentCtx  context.Context
+	L              *glua.LState
+	Product        *model.Product
+	Hooks          map[string]*glua.LFunction
+	ComponentHooks map[string]map[string]*glua.LFunction
+	dir            string
+	host           Host
+	assetByKey     map[string]model.Asset
+	assetByPath    map[string]model.Asset
+	currentCtx     context.Context
 }
 
 func Load(path string, host Host) (*Script, error) {
@@ -89,13 +90,14 @@ func Load(path string, host Host) (*Script, error) {
 	glua.OpenMath(L)
 	glua.OpenCoroutine(L)
 	s := &Script{
-		L:           L,
-		Product:     &model.Product{},
-		Hooks:       map[string]*glua.LFunction{},
-		dir:         filepath.Dir(abs),
-		host:        host,
-		assetByKey:  map[string]model.Asset{},
-		assetByPath: map[string]model.Asset{},
+		L:              L,
+		Product:        &model.Product{},
+		Hooks:          map[string]*glua.LFunction{},
+		ComponentHooks: map[string]map[string]*glua.LFunction{},
+		dir:            filepath.Dir(abs),
+		host:           host,
+		assetByKey:     map[string]model.Asset{},
+		assetByPath:    map[string]model.Asset{},
 	}
 	s.register()
 
@@ -133,8 +135,15 @@ func (s *Script) HasHook(name string) bool {
 	return s.Hooks[name] != nil
 }
 
-func (s *Script) CallHook(ctx context.Context, name string, c Context) error {
-	fn := s.Hooks[name]
+func (s *Script) CallComponentHook(ctx context.Context, component, name string, c Context) error {
+	byHook := s.ComponentHooks[component]
+	if byHook == nil {
+		return nil
+	}
+	return s.callFunction(ctx, byHook[name], c)
+}
+
+func (s *Script) callFunction(ctx context.Context, fn *glua.LFunction, c Context) error {
 	if fn == nil {
 		return nil
 	}
@@ -145,6 +154,10 @@ func (s *Script) CallHook(ctx context.Context, name string, c Context) error {
 	s.L.SetContext(callCtx)
 	defer s.L.SetContext(context.Background())
 	return s.L.CallByParam(glua.P{Fn: fn, NRet: 0, Protect: true}, s.contextTable(c))
+}
+
+func (s *Script) CallHook(ctx context.Context, name string, c Context) error {
+	return s.callFunction(ctx, s.Hooks[name], c)
 }
 
 func (s *Script) assetPath(name string) (string, error) {
@@ -222,11 +235,31 @@ func (s *Script) validate() error {
 			if c.Source.Path == "" {
 				return fmt.Errorf("lua: component %q: path source requires path", c.ID)
 			}
+		case "local":
+			if c.Source.Path == "" {
+				return fmt.Errorf("lua: component %q: local source requires path", c.ID)
+			}
 		default:
 			return fmt.Errorf("lua: component %q: unsupported provider %q", c.ID, c.Source.Provider)
 		}
 		if c.Payload.Kind == "" {
-			c.Payload.Kind = "archive"
+			if c.Source.Provider == "local" {
+				c.Payload.Kind = "directory"
+			} else {
+				c.Payload.Kind = "archive"
+			}
+		}
+	}
+	for id := range s.ComponentHooks {
+		found := false
+		for _, c := range p.Components {
+			if c.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("lua: hooks declared for unknown component %q", id)
 		}
 	}
 	for _, a := range p.Assets {

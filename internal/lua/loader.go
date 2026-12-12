@@ -52,6 +52,7 @@ func (s *Script) register() {
 	mod.RawSetString("component", L.NewFunction(s.luaComponent))
 	mod.RawSetString("pages", L.NewFunction(s.luaPages))
 	mod.RawSetString("on", L.NewFunction(s.luaOn))
+	mod.RawSetString("on_component", L.NewFunction(s.luaOn))
 	mod.RawSetString("pipeline", L.NewFunction(s.luaPipeline))
 	L.SetGlobal("installer", mod)
 }
@@ -118,9 +119,16 @@ func (s *Script) luaAssets(L *glua.LState) int {
 func (s *Script) luaComponent(L *glua.LState) int {
 	t := L.CheckTable(1)
 	c := model.Component{
-		ID:      stringField(t, "id"),
-		Title:   stringField(t, "title"),
-		Default: boolField(t, "default"),
+		ID:                 stringField(t, "id"),
+		Title:              stringField(t, "title"),
+		Description:        stringField(t, "description"),
+		Group:              stringField(t, "group"),
+		Parent:             stringField(t, "parent"),
+		Default:            boolField(t, "default"),
+		Required:           boolField(t, "required"),
+		RequiresGUI:        boolField(t, "gui") || boolField(t, "requires_gui"),
+		RequiresComponents: stringArray(t.RawGetString("requires_components")),
+		Scopes:             stringArray(t.RawGetString("scopes")),
 	}
 	if src := tableField(t, "source"); src != nil {
 		c.Source = s.parseSource(L, src)
@@ -152,6 +160,24 @@ func (s *Script) luaPages(L *glua.LState) int {
 }
 
 func (s *Script) luaOn(L *glua.LState) int {
+	if L.GetTop() >= 3 {
+		component := L.CheckString(1)
+		name := L.CheckString(2)
+		if !knownHooks[name] {
+			L.RaiseError("installer.on: unknown hook %q", name)
+			return 0
+		}
+		fn, ok := L.Get(3).(*glua.LFunction)
+		if !ok {
+			L.RaiseError("installer.on: %s requires a function", name)
+			return 0
+		}
+		if s.ComponentHooks[component] == nil {
+			s.ComponentHooks[component] = map[string]*glua.LFunction{}
+		}
+		s.ComponentHooks[component][name] = fn
+		return 0
+	}
 	name := L.CheckString(1)
 	if !knownHooks[name] {
 		L.RaiseError("installer.on: unknown hook %q", name)
@@ -203,6 +229,7 @@ func (s *Script) parseSource(L *glua.LState, t *glua.LTable) model.Source {
 		URL:       stringField(t, "url"),
 		Asset:     stringField(t, "asset"),
 		Checksums: stringField(t, "checksums"),
+		Version:   stringField(t, "version"),
 	}
 	if v := t.RawGetString("asset"); v.Type() == glua.LTFunction {
 		L.RaiseError("installer.component: asset functions are not supported yet")
@@ -210,7 +237,7 @@ func (s *Script) parseSource(L *glua.LState, t *glua.LTable) model.Source {
 	if channels := tableField(t, "channels"); channels != nil {
 		src.Channels = stringMap(L, channels)
 	}
-	if src.Provider == "path" && src.Path != "" && !filepath.IsAbs(src.Path) {
+	if (src.Provider == "path" || src.Provider == "local") && src.Path != "" && !filepath.IsAbs(src.Path) {
 		src.Path = filepath.Join(s.dir, src.Path)
 	}
 	return src

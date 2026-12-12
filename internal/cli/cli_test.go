@@ -106,15 +106,30 @@ func TestPlanJSON(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, stderr = %s", code, cfg.Stderr.(*bytes.Buffer).String())
 	}
-	var plan lifecycle.Plan
+	var plan lifecycle.ProductPlan
 	if err := json.Unmarshal(cfg.Stdout.(*bytes.Buffer).Bytes(), &plan); err != nil {
 		t.Fatal(err)
 	}
-	if plan.App != "com.example.app" || plan.Version != "1.0.0" || plan.Layout.Kind != "xdg" {
+	if plan.App != "com.example.app" || plan.Layout.Kind != "xdg" || len(plan.Components) != 1 {
 		t.Fatalf("plan = %+v", plan)
 	}
-	if plan.Asset.Name != "app.tar.gz" {
-		t.Fatalf("asset = %+v", plan.Asset)
+	if plan.Components[0].Version != "1.0.0" || plan.Components[0].Asset.Name != "app.tar.gz" {
+		t.Fatalf("component = %+v", plan.Components[0])
+	}
+}
+
+func TestPlanFlagsAfterScript(t *testing.T) {
+	script := makeScript(t, makeRelease(t))
+	cfg := testConfig(t.TempDir())
+	if code := Run([]string{"plan", script, "--json"}, cfg); code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, cfg.Stderr.(*bytes.Buffer).String())
+	}
+	var plan lifecycle.ProductPlan
+	if err := json.Unmarshal(cfg.Stdout.(*bytes.Buffer).Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if plan.App != "com.example.app" || len(plan.Components) != 1 {
+		t.Fatalf("plan = %+v", plan)
 	}
 }
 
@@ -212,4 +227,12 @@ func hasMarker(home string) bool {
 		return nil
 	})
 	return found
+}
+
+func TestReorderComponentFlag(t *testing.T) {
+	got := reorderArgs([]string{"installer.lua", "--yes", "--component", "tui", "--prefix", "/tmp/x"})
+	want := []string{"--yes", "--component", "tui", "--prefix", "/tmp/x", "installer.lua"}
+	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("reorderArgs = %q, want %q", got, want)
+	}
 }
