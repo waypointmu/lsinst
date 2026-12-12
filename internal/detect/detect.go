@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 
+	"golang.org/x/term"
+
 	"github.com/waypointmu/lsinst/internal/release"
 )
 
@@ -84,15 +86,10 @@ func IsTerminal(f *os.File) bool {
 	return isTerminal(f)
 }
 
+// isTerminal is a real tty check. /dev/null is a character device too, and is what
+// a program started from a file manager gets as stdin.
 func isTerminal(f *os.File) bool {
-	if f == nil {
-		return false
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
+	return f != nil && term.IsTerminal(int(f.Fd()))
 }
 
 func packageManager() string {

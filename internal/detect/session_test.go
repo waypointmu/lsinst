@@ -1,6 +1,9 @@
 package detect
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestSessionKind(t *testing.T) {
 	tests := []struct {
@@ -42,5 +45,16 @@ func TestDisplayReachable(t *testing.T) {
 		if got := DisplayReachable(tc.env); got != tc.want {
 			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestDevNullIsNotATerminal(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if IsTerminal(f) {
+		t.Fatal("/dev/null is what a file manager gives a launched program; it is not a terminal")
 	}
 }

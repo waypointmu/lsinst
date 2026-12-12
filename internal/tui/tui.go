@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -96,6 +97,7 @@ func Run(cfg Config) error {
 }
 
 func newModel(cfg Config, d lifecycle.Description) *model {
+	chooseGlyphs(os.Getenv)
 	th := newTheme(d.UI.Accent)
 	m := &model{cfg: cfg, d: d, a: cfg.Answers, th: th, st: th.styles(), pages: d.Pages}
 	if m.a.Scope == "" {
@@ -267,7 +269,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if ev.Total > 0 {
 				m.cur, m.tot = ev.Current, ev.Total
 			}
-			m.logs = append(m.logs, "› "+ev.Text)
+			m.logs = append(m.logs, g.bullet+" "+ev.Text)
 		case "log", "info":
 			m.logs = append(m.logs, ev.Text)
 		case "done":

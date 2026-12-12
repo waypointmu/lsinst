@@ -160,3 +160,23 @@ func TestTooSmallTerminal(t *testing.T) {
 		t.Fatal("a tiny terminal should get an explanation")
 	}
 }
+
+func TestGlyphsFollowTheLocale(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	chooseGlyphs(env(map[string]string{"LANG": "en_US.UTF-8"}))
+	if g != unicodeGlyphs {
+		t.Error("a UTF-8 locale should draw with Unicode")
+	}
+	chooseGlyphs(env(map[string]string{"LANG": "C"}))
+	if g != asciiGlyphs {
+		t.Error("a non-UTF-8 locale must not get Unicode glyphs")
+	}
+	chooseGlyphs(env(map[string]string{}))
+	if g != asciiGlyphs {
+		t.Error("an unset locale is not known to be UTF-8")
+	}
+	chooseGlyphs(env(map[string]string{"LC_ALL": "C.utf8", "LANG": "C"}))
+	if g != unicodeGlyphs {
+		t.Error("LC_ALL wins over LANG")
+	}
+}

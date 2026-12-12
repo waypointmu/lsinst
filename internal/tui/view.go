@@ -54,11 +54,11 @@ func (m *model) sidebar(h int) string {
 		name := stepNames[p]
 		switch {
 		case i < m.page:
-			lines = append(lines, m.st.stepDone.Render("✓ "+name))
+			lines = append(lines, m.st.stepDone.Render(g.done+" "+name))
 		case i == m.page:
-			lines = append(lines, m.st.stepOn.Render("▶ "+name))
+			lines = append(lines, m.st.stepOn.Render(g.cur+" "+name))
 		default:
-			lines = append(lines, m.st.step.Render("○ "+name))
+			lines = append(lines, m.st.step.Render(g.todo+" "+name))
 		}
 	}
 	return m.st.sidebar.Width(sideWidth).Height(h).Render(strings.Join(lines, "\n"))
@@ -128,13 +128,13 @@ func (m *model) components(w, h int) string {
 		style := m.st.row
 		if note != "" && !r.Info.Group {
 			style = m.st.locked
-			note = "  — " + note
+			note = "  " + g.dash + " " + note
 		}
 		arrow := "  "
 		if r.Info.Group {
-			arrow = "▾ "
+			arrow = g.open + " "
 			if t.Collapsed[r.Info.ID] {
-				arrow = "▸ "
+				arrow = g.shut + " "
 			}
 		}
 		line := truncate(strings.Repeat("    ", r.Indent)+mark+" "+arrow+r.Info.Title+note, w)
@@ -186,7 +186,7 @@ func (m *model) pick(i int, label, value string, w int) string {
 	marker := "  "
 	l := m.st.dim.Render(label)
 	if m.field == i {
-		marker = m.st.key.Render("▶ ")
+		marker = m.st.key.Render(g.cur + " ")
 		l = m.st.key.Render(label)
 	}
 	return marker + l + "\n    " + truncate(value, w-4) + "\n\n"
@@ -221,7 +221,7 @@ func (m *model) options(w int) string {
 		}
 		marker := "  "
 		if m.opt == i {
-			marker = m.st.key.Render("▶ ")
+			marker = m.st.key.Render(g.cur + " ")
 		}
 		b.WriteString(marker + shown + "\n")
 		if o.Description != "" && m.opt == i {
@@ -257,7 +257,7 @@ func (m *model) progress(w, h int) string {
 		barW = 10
 	}
 	full := int(frac * float64(barW))
-	bar := lipgloss.NewStyle().Foreground(m.th.accent).Render(strings.Repeat("█", full)) + m.st.dim.Render(strings.Repeat("░", barW-full))
+	bar := lipgloss.NewStyle().Foreground(m.th.accent).Render(strings.Repeat(g.full, full)) + m.st.dim.Render(strings.Repeat(g.empty, barW-full))
 	b.WriteString(bar + fmt.Sprintf(" %3d%%\n\n", int(frac*100)))
 	n := h - 8
 	if n < 3 {
@@ -297,7 +297,7 @@ func (m *model) finish(w, h int) string {
 	if text == "" {
 		text = m.d.Name + " is installed."
 	}
-	b.WriteString(m.st.ok.Render("✓ ") + wrap(text, w-2) + "\n\n")
+	b.WriteString(m.st.ok.Render(g.done+" ") + wrap(text, w-2) + "\n\n")
 	if m.tree.LaunchOffered() {
 		box := "[ ] "
 		if m.launch {
@@ -342,7 +342,7 @@ func truncate(s string, w int) string {
 	for len(r) > 0 && lipgloss.Width(string(r)) > w-1 {
 		r = r[:len(r)-1]
 	}
-	return string(r) + "…"
+	return string(r) + g.ellipsis
 }
 
 func padTo(s string, w int) string {
