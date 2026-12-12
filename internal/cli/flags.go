@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/detect"
@@ -11,6 +13,7 @@ import (
 	"github.com/waypointmu/lsinst/internal/layout"
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/record"
+	"github.com/waypointmu/lsinst/internal/wizard"
 )
 
 type common struct {
@@ -38,6 +41,8 @@ type common struct {
 	exclude         []string
 	opts            map[string]string
 	source          string
+	events          string
+	answersFile     string
 }
 
 func (c *common) add(fs *flag.FlagSet) {
@@ -48,7 +53,9 @@ func (c *common) add(fs *flag.FlagSet) {
 	fs.StringVar(&c.root, "root", "", "staged installation root")
 	fs.StringVar(&c.channel, "channel", "", "release channel")
 	fs.StringVar(&c.version, "version", "", "release version")
-	fs.StringVar(&c.front, "front", "auto", "auto, console, gui, or silent")
+	fs.StringVar(&c.front, "front", "auto", "auto, tui, plain, silent")
+	fs.StringVar(&c.events, "events", "", "json: report progress as JSON lines")
+	fs.StringVar(&c.answersFile, "answers", "", "read answers from a JSON file")
 	fs.BoolVar(&c.yes, "yes", false, "accept defaults")
 	fs.BoolVar(&c.yes, "y", false, "accept defaults")
 	fs.BoolVar(&c.dryRun, "dry-run", false, "resolve without changing anything")
@@ -82,6 +89,50 @@ func (c *common) add(fs *flag.FlagSet) {
 		return nil
 	})
 	fs.StringVar(&c.source, "source", "auto", "where components come from: auto, bundled, or fetch")
+}
+
+// answers gathers what the flags (and an --answers file, which flags override) say.
+func (c *common) answers() (wizard.Answers, error) {
+	var a wizard.Answers
+	if c.answersFile != "" {
+		body, err := os.ReadFile(c.answersFile)
+		if err != nil {
+			return a, err
+		}
+		if err := json.Unmarshal(body, &a); err != nil {
+			return a, fmt.Errorf("%s: %w", c.answersFile, err)
+		}
+	}
+	if c.scope != "" {
+		a.Scope = c.scope
+	}
+	if c.prefix != "" {
+		a.Prefix = c.prefix
+	}
+	if len(c.components) > 0 {
+		a.Components = c.components
+	}
+	if len(c.exclude) > 0 {
+		a.Exclude = c.exclude
+	}
+	for k, v := range c.opts {
+		if a.Options == nil {
+			a.Options = map[string]string{}
+		}
+		a.Options[k] = v
+	}
+	switch {
+	case c.addPath:
+		t := true
+		a.AddPath = &t
+	case c.noAddPath:
+		f := false
+		a.AddPath = &f
+	}
+	if c.source != "" && c.source != "auto" {
+		a.Source = c.source
+	}
+	return a, nil
 }
 
 func (c *common) scopeValue() record.Scope {
@@ -133,7 +184,7 @@ var valueFlags = map[string]bool{
 	"path-profile": true, "shell": true, "state-home": true, "cache-home": true,
 	"out": true, "o": true, "runtime": true, "gui": true, "platform": true, "script": true,
 	"component": true, "extract": true, "format": true, "arch": true, "target": true,
-	"exclude": true, "opt": true, "source": true,
+	"exclude": true, "opt": true, "source": true, "events": true, "answers": true,
 }
 
 func reorderArgs(args []string) []string {

@@ -59,21 +59,24 @@ type LaunchInfo struct {
 }
 
 type Description struct {
-	App        string          `json:"app"`
-	Name       string          `json:"name"`
-	Version    string          `json:"version"`
-	License    string          `json:"license,omitempty"`
-	Homepage   string          `json:"homepage,omitempty"`
-	Summary    string          `json:"summary,omitempty"`
-	Scope      string          `json:"scope"`
-	Layout     string          `json:"layout"`
-	Prefix     string          `json:"prefix"`
-	GUI        bool            `json:"gui"`
-	UI         UIInfo          `json:"ui"`
-	Launch     *LaunchInfo     `json:"launch,omitempty"`
-	Options    []OptionInfo    `json:"options,omitempty"`
-	Components []ComponentInfo `json:"components"`
-	Defaults   []string        `json:"defaults"`
+	App        string            `json:"app"`
+	Name       string            `json:"name"`
+	Version    string            `json:"version"`
+	License    string            `json:"license,omitempty"`
+	Homepage   string            `json:"homepage,omitempty"`
+	Summary    string            `json:"summary,omitempty"`
+	Scope      string            `json:"scope"`
+	Layout     string            `json:"layout"`
+	Prefix     string            `json:"prefix"`
+	Paths      map[string]string `json:"paths,omitempty"`
+	GUI        bool              `json:"gui"`
+	UI         UIInfo            `json:"ui"`
+	Launch     *LaunchInfo       `json:"launch,omitempty"`
+	Options    []OptionInfo      `json:"options,omitempty"`
+	Components []ComponentInfo   `json:"components"`
+	Defaults   []string          `json:"defaults"`
+	// Pages are the wizard steps, in order: welcome, license, components, location, options, review, progress, finish.
+	Pages []string `json:"pages"`
 }
 
 // Describe is what a front end needs to draw the wizard.
@@ -86,7 +89,7 @@ func (e *Engine) Describe() (Description, error) {
 	d := Description{
 		App: p.Meta.ID, Name: p.Meta.Name, Version: p.Meta.Version,
 		License: p.Meta.License, Homepage: p.Meta.Homepage, Summary: p.Meta.Summary,
-		Scope: string(e.Opt.Scope), Layout: string(lay.Kind), Prefix: lay.Prefix, GUI: e.Opt.GUI,
+		Scope: string(e.Opt.Scope), Layout: string(lay.Kind), Prefix: lay.Prefix, Paths: paths(lay), GUI: e.Opt.GUI,
 		UI: UIInfo{
 			Title: p.UI.Title, Subtitle: p.UI.Subtitle, Icon: p.UI.Icon, Logo: p.UI.Logo,
 			Accent: p.UI.Accent, Background: p.UI.Background, Welcome: p.UI.Welcome,
@@ -94,6 +97,7 @@ func (e *Engine) Describe() (Description, error) {
 		},
 		Defaults: e.Tree.Defaults(),
 	}
+	d.Pages = e.pages()
 	if l := p.Launch; l != nil {
 		d.Launch = &LaunchInfo{Label: l.Label, Argv: l.Argv, Default: l.Default}
 	}
@@ -122,4 +126,45 @@ func componentInfo(c model.Component, unavailable string) ComponentInfo {
 		Size: c.Size, Bundled: c.Bundled != nil || c.Source.Provider == "local",
 		Unavailable: unavailable,
 	}
+}
+
+// pages turns the script's page list into the steps front ends show. The script
+// names pages; "scope" and "directory" are one location step, and steps with
+// nothing to ask (no license, no visible options) are dropped.
+func (e *Engine) pages() []string {
+	listed := e.Script.Product.Pages
+	if len(listed) == 0 {
+		listed = []string{"welcome", "components", "scope", "directory", "options", "review", "progress", "finish"}
+	}
+	hasOptions := false
+	for _, o := range e.Script.Product.Options {
+		if ok, _, _ := e.Script.EvalWhen(contextBackground(), "option:"+o.ID, e.evalContext()); ok {
+			hasOptions = true
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, p := range listed {
+		switch p {
+		case "scope", "directory", "location":
+			add("location")
+		case "license":
+			if e.Script.Product.UI.License != "" {
+				add("license")
+			}
+		case "options":
+			if hasOptions {
+				add("options")
+			}
+		case "welcome", "components", "review", "progress", "finish":
+			add(p)
+		}
+	}
+	return out
 }

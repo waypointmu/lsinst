@@ -32,6 +32,7 @@ type Reader struct {
 	compLen  uint64
 	rawLen   uint64
 	checksum string
+	verified bool
 }
 
 func Open(path string) (*Reader, error) {
@@ -99,14 +100,17 @@ func (r *Reader) section() *io.SectionReader {
 }
 
 func (r *Reader) verify() error {
+	if r.verified {
+		return nil
+	}
 	h := sha256.New()
 	if _, err := io.Copy(h, r.section()); err != nil {
 		return err
 	}
-	got := hex.EncodeToString(h.Sum(nil))
-	if got != r.checksum {
-		return fmt.Errorf("container: checksum mismatch")
+	if hex.EncodeToString(h.Sum(nil)) != r.checksum {
+		return fmt.Errorf("container: checksum mismatch; the installer file is damaged, download it again")
 	}
+	r.verified = true
 	return nil
 }
 
@@ -295,17 +299,29 @@ func ExtractTemp() (string, func(), error) {
 	return root, cleanup, nil
 }
 
+// tempBase picks a private directory that can run programs: the runtime dir if
+// it allows execution, else a cache directory in the user's home, else the system
+// temp directory.
 func tempBase() string {
+	var candidates []string
 	if v := os.Getenv("XDG_RUNTIME_DIR"); v != "" {
-		if fi, err := os.Stat(v); err == nil && fi.IsDir() {
-			return v
-		}
+		candidates = append(candidates, v)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		dir := filepath.Join(home, ".tmp")
-		if err := os.MkdirAll(dir, 0o700); err == nil {
-			return dir
+		candidates = append(candidates, filepath.Join(home, ".cache", "lsinst", "run"))
+	}
+	candidates = append(candidates, os.TempDir())
+	for _, dir := range candidates {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			continue
 		}
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+			continue
+		}
+		if noExec(dir) {
+			continue
+		}
+		return dir
 	}
 	return os.TempDir()
 }

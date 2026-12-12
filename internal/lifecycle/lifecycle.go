@@ -67,6 +67,8 @@ type Options struct {
 	SourceMode string
 	GUI        bool
 	BundleRoot string
+	// Lazy builds the catalog without choosing components; the caller uses Preview and Select.
+	Lazy bool
 }
 
 type Plan struct {
@@ -176,8 +178,10 @@ func New(script *lua.Script, opt Options) (*Engine, error) {
 	if err := e.buildCatalog(context.Background()); err != nil {
 		return nil, err
 	}
-	if err := e.Select(opt.Components, opt.Exclude); err != nil {
-		return nil, err
+	if !opt.Lazy {
+		if err := e.Select(opt.Components, opt.Exclude); err != nil {
+			return nil, err
+		}
 	}
 	return e, nil
 }

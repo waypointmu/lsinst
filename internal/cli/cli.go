@@ -64,6 +64,8 @@ func Run(args []string, cfg Config) int {
 		return runInspect(args[1:], cfg)
 	case "inspect-bundle":
 		return runInspectBundle(args[1:], cfg)
+	case "session":
+		return runSession(args[1:], cfg)
 	case "build":
 		return runBuild(args[1:], cfg)
 	default:

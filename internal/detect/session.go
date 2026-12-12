@@ -23,3 +23,27 @@ func SessionKind(env map[string]string) Session {
 func HasGUI(env map[string]string) bool {
 	return SessionKind(env) != SessionConsole
 }
+
+// DisplayReachable reports whether a desktop session can actually be reached,
+// not merely whether the variables are set: a stale DISPLAY over SSH is common.
+func DisplayReachable(env map[string]string) bool {
+	if wl := env["WAYLAND_DISPLAY"]; wl != "" {
+		dir := env["XDG_RUNTIME_DIR"]
+		if strings.HasPrefix(wl, "/") {
+			return fileExists(wl)
+		}
+		if dir != "" && fileExists(dir+"/"+wl) {
+			return true
+		}
+	}
+	d := env["DISPLAY"]
+	if d == "" {
+		return false
+	}
+	host, rest, _ := strings.Cut(d, ":")
+	if host != "" && host != "unix" {
+		return true
+	}
+	num := strings.SplitN(rest, ".", 2)[0]
+	return fileExists("/tmp/.X11-unix/X" + num)
+}

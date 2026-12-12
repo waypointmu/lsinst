@@ -299,3 +299,97 @@ func TestSourceModes(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionProtocol(t *testing.T) {
+	script := makeScript(t, makeRelease(t))
+	cfg := testConfig(t.TempDir())
+	cfg.Stdin = strings.NewReader(`{"id":1,"op":"describe","answers":{}}
+{"id":2,"op":"preview","answers":{},"want":["app"]}
+{"id":3,"op":"command","answers":{"scope":"user","components":["app"]}}
+{"id":4,"op":"nope"}
+`)
+	if code := Run([]string{"session", script}, cfg); code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, cfg.Stderr.(*bytes.Buffer).String())
+	}
+	var replies []map[string]any
+	dec := json.NewDecoder(cfg.Stdout.(*bytes.Buffer))
+	for dec.More() {
+		var r map[string]any
+		if err := dec.Decode(&r); err != nil {
+			t.Fatal(err)
+		}
+		replies = append(replies, r)
+	}
+	if len(replies) != 4 {
+		t.Fatalf("got %d replies", len(replies))
+	}
+	desc := replies[0]["result"].(map[string]any)
+	if desc["app"] != "com.example.app" || len(desc["pages"].([]any)) == 0 {
+		t.Fatalf("describe = %v", desc)
+	}
+	if order := replies[1]["result"].(map[string]any)["order"].([]any); len(order) != 1 || order[0] != "app" {
+		t.Fatalf("preview = %v", replies[1])
+	}
+	argv := replies[2]["result"].(map[string]any)["argv"].([]any)
+	joined := fmt.Sprint(argv)
+	if !strings.Contains(joined, "--events json") || !strings.Contains(joined, "--component app") {
+		t.Fatalf("command argv = %v", argv)
+	}
+	if replies[3]["ok"] != false {
+		t.Fatalf("unknown op should fail: %v", replies[3])
+	}
+}
+
+func TestEventsStream(t *testing.T) {
+	home := t.TempDir()
+	script := makeScript(t, makeRelease(t))
+	cfg := testConfig(home)
+	code := Run([]string{"run", "--yes", "--events", "json", "--state-home", t.TempDir(), "--cache-home", t.TempDir(), script}, cfg)
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, cfg.Stderr.(*bytes.Buffer).String())
+	}
+	var last map[string]any
+	steps := 0
+	dec := json.NewDecoder(cfg.Stdout.(*bytes.Buffer))
+	for dec.More() {
+		var ev map[string]any
+		if err := dec.Decode(&ev); err != nil {
+			t.Fatal(err)
+		}
+		if ev["event"] == "step" {
+			steps++
+		}
+		last = ev
+	}
+	if steps == 0 || last["event"] != "done" || last["ok"] != true {
+		t.Fatalf("steps=%d last=%v", steps, last)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".local", "bin", "app")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEventsReportFailure(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	script := makeScript(t, filepath.Join(t.TempDir(), "missing"))
+	code := Run([]string{"run", "--yes", "--events", "json", script}, cfg)
+	if code == 0 {
+		t.Fatal("expected a failure")
+	}
+	out := cfg.Stdout.(*bytes.Buffer).String()
+	if !strings.Contains(out, `"event":"done"`) || !strings.Contains(out, `"ok":false`) {
+		t.Fatalf("no failure event: %s", out)
+	}
+}
+
+func TestUnattendedFlagsReachTheInstall(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	script := makeScript(t, makeRelease(t))
+	code := Run([]string{"plan", "--json", "--component", "app", "--exclude", "nothing", script}, cfg)
+	if code == 0 {
+		t.Fatal("an unknown --exclude should be refused")
+	}
+	if !strings.Contains(cfg.Stderr.(*bytes.Buffer).String(), "unknown component") {
+		t.Fatalf("stderr = %s", cfg.Stderr.(*bytes.Buffer).String())
+	}
+}

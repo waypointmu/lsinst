@@ -26,3 +26,21 @@ func TestSessionKind(t *testing.T) {
 		})
 	}
 }
+
+func TestDisplayReachable(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"nothing set", map[string]string{}, false},
+		{"stale local display", map[string]string{"DISPLAY": ":987"}, false},
+		{"forwarded display", map[string]string{"DISPLAY": "localhost:10.0"}, true},
+		{"wayland socket missing", map[string]string{"WAYLAND_DISPLAY": "wayland-0", "XDG_RUNTIME_DIR": "/nonexistent"}, false},
+	}
+	for _, tc := range cases {
+		if got := DisplayReachable(tc.env); got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}

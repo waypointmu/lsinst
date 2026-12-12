@@ -1,0 +1,186 @@
+// Package launch is what a baked installer does when it starts: decide between
+// the graphical wizard, the terminal wizard and an unattended run, and make sure
+// that someone double-clicking it always sees something, even when it fails.
+package launch
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/waypointmu/lsinst/internal/cli"
+	"github.com/waypointmu/lsinst/internal/container"
+	"github.com/waypointmu/lsinst/internal/detect"
+)
+
+type IO struct {
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+var commands = map[string]bool{
+	"run": true, "plan": true, "doctor": true, "record": true, "list": true, "check": true,
+	"update": true, "uninstall": true, "inspect": true, "inspect-bundle": true,
+	"session": true, "build": true, "version": true, "help": true,
+}
+
+// Run reports handled=false when the executable carries no installer, so it
+// should behave as the plain lsinst command.
+func Run(args []string, io IO) (handled bool, code int) {
+	reader, err := container.OpenSelf()
+	if err != nil {
+		fmt.Fprintf(io.Stderr, "lsinst: %v\n", err)
+		return true, 1
+	}
+	if reader == nil {
+		return false, 0
+	}
+	defer reader.Close()
+	if len(args) > 0 && commands[args[0]] {
+		return false, 0
+	}
+	m, err := reader.Manifest()
+	if err != nil {
+		fmt.Fprintf(io.Stderr, "lsinst: %v\n", err)
+		return true, 1
+	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "--version", "-V":
+			fmt.Fprintf(io.Stdout, "%s %s\n", m.Name, m.Version)
+			return true, 0
+		case "--help", "-h":
+			help(io.Stdout, m)
+			return true, 0
+		}
+	}
+
+	env := environ()
+	interactive := detect.IsTerminal(os.Stdin)
+	wantGUI := removeFlag(&args, "--gui")
+	if removeFlag(&args, "--console") {
+		args = append(args, "--front", "plain")
+	}
+	explicit := len(args) > 0
+	noGUI := env["LSINST_NO_GUI"] != ""
+	display := detect.DisplayReachable(env) && m.GUI && !noGUI
+
+	switch {
+	case wantGUI && !m.GUI:
+		fmt.Fprintln(io.Stderr, "lsinst: this installer has no graphical wizard; use --front tui or --yes")
+		return true, 1
+	case wantGUI && !display:
+		fmt.Fprintln(io.Stderr, "lsinst: no desktop session is reachable (DISPLAY/WAYLAND_DISPLAY); use --front tui or --yes")
+		return true, 1
+	case wantGUI, !explicit && !interactive && display:
+		return true, graphical(m, io, env, args)
+	case !explicit && !interactive:
+		msg := "This installer needs a desktop or a terminal. Run it from a terminal, or add --yes for an unattended install."
+		fmt.Fprintln(io.Stderr, "lsinst: "+msg)
+		logLine(m.App, msg)
+		return true, 1
+	}
+	return true, terminal(args, io)
+}
+
+func environ() map[string]string {
+	env := map[string]string{}
+	for _, kv := range os.Environ() {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			env[k] = v
+		}
+	}
+	return env
+}
+
+func terminal(args []string, io IO) int {
+	root, cleanup, err := container.ExtractTemp()
+	if err != nil {
+		fmt.Fprintf(io.Stderr, "lsinst: %v\n", err)
+		return 1
+	}
+	defer cleanup()
+	stop := cleanOnSignal(cleanup)
+	defer stop()
+	return cli.Run(append([]string{"run", filepath.Join(root, "installer.lua")}, args...), cli.Config{
+		Stdin:       io.Stdin,
+		Stdout:      io.Stdout,
+		Stderr:      io.Stderr,
+		Interactive: detect.IsTerminal(os.Stdin),
+	})
+}
+
+// cleanOnSignal removes the extracted installer if the user interrupts it.
+func cleanOnSignal(cleanup func()) func() {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ch:
+			cleanup()
+			os.Exit(130)
+		case <-done:
+		}
+	}()
+	return func() {
+		signal.Stop(ch)
+		close(done)
+	}
+}
+
+func removeFlag(args *[]string, name string) bool {
+	found := false
+	out := (*args)[:0]
+	for _, a := range *args {
+		if a == name {
+			found = true
+			continue
+		}
+		out = append(out, a)
+	}
+	*args = out
+	return found
+}
+
+func selfPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return os.Args[0]
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		return resolved
+	}
+	return exe
+}
+
+func help(w io.Writer, m container.Manifest) {
+	fmt.Fprintf(w, `%s %s installer
+
+Usage: installer [options]
+
+  With no options this opens the graphical wizard when started from a desktop,
+  and the terminal wizard when started from a terminal.
+
+  --gui                open the graphical wizard
+  --front tui|plain    terminal wizard: full screen, or one question per line
+  --yes                install without asking, using the defaults and these flags:
+  --scope user|global  install for you only (default) or for everyone (needs root)
+  --prefix DIR         install location
+  --component ID[,ID]  install these components (default: the recommended ones)
+  --exclude ID[,ID]    leave these out unless another component needs them
+  --opt ID=VALUE       set an installer option (repeatable)
+  --add-path / --no-add-path   change PATH or leave it alone
+  --source auto|bundled|fetch  use the copy in this file, or download the latest
+  --offline            never use the network
+  --answers FILE       read the answers above from a JSON file
+  --events json        print progress as JSON lines
+  --dry-run            show the plan and change nothing
+  --version, --help
+`, m.Name, m.Version)
+}

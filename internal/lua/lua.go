@@ -224,9 +224,6 @@ func (s *Script) validate() error {
 	if len(p.Components) == 0 {
 		return fmt.Errorf("lua: at least one installer.component is required")
 	}
-	if len(p.Pages) == 0 {
-		p.Pages = []string{"welcome", "scope", "directory", "review", "progress", "finish"}
-	}
 	seen := map[string]bool{}
 	for i := range p.Components {
 		c := &p.Components[i]
