@@ -52,14 +52,16 @@ type model struct {
 	optIn  textinput.Model
 
 	// install
-	proc     *wizard.Process
-	step     string
-	cur, tot int
-	logs     []string
-	failed   string
-	finished bool
-	launch   bool
-	cancel   context.CancelFunc
+	proc      *wizard.Process
+	step      string
+	cur, tot  int
+	logs      []string
+	notes     []string
+	launchErr string
+	failed    string
+	finished  bool
+	launch    bool
+	cancel    context.CancelFunc
 }
 
 type eventMsg front.Event
@@ -272,6 +274,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.logs = append(m.logs, g.bullet+" "+ev.Text)
 		case "log", "info":
 			m.logs = append(m.logs, ev.Text)
+			if ev.Level == "warn" {
+				m.notes = append(m.notes, ev.Text)
+			}
 		case "done":
 			if ev.OK != nil && !*ev.OK {
 				m.failed = ev.Text
@@ -342,7 +347,10 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		case "enter", "q":
 			if m.launch && m.failed == "" && m.tree.LaunchOffered() {
-				_ = wizard.Launch(m.d, m.d.Launch.Argv)
+				if err := wizard.Launch(m.d, m.d.Launch.Argv); err != nil {
+					m.launchErr, m.launch = err.Error(), false
+					return m, nil
+				}
 			}
 			return m, tea.Quit
 		}

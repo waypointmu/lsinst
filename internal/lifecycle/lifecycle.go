@@ -526,6 +526,7 @@ func (e *Engine) Install(ctx context.Context) error {
 			return err
 		}
 		files = append(files, e.extra...)
+		e.checkSystemLibraries(c, plan)
 		entries, err := e.integratePath(ctx, plan)
 		if err != nil {
 			return err
@@ -575,7 +576,7 @@ func (e *Engine) apply(plan *Plan, stage string) ([]record.FileEntry, []string, 
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		dst, err := destPath(lay, c.Install.Binary.To)
+		dst, err := e.dest(lay, c.Install.Binary.To)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -590,7 +591,7 @@ func (e *Engine) apply(plan *Plan, stage string) ([]record.FileEntry, []string, 
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		dst, err := destPath(lay, action.To)
+		dst, err := e.dest(lay, action.To)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -845,6 +846,7 @@ func (e *Engine) luaContext(mode string, plan *Plan) lua.Context {
 		Arch:        e.Env.Arch,
 		Offline:     e.Opt.Offline,
 		Options:     e.Opt.Opts,
+		Selected:    e.Selection.InstallSet(),
 	}
 }
 
@@ -918,6 +920,22 @@ func stagePath(stage, name string) (string, error) {
 		return "", fmt.Errorf("lifecycle: source path escapes staging: %s", name)
 	}
 	return path, nil
+}
+
+// dest is destPath for this engine; it also knows the user's home folder, so a
+// script can put a file in a fixed place of the user's account ($userhome/...).
+func (e *Engine) dest(l layout.Layout, name string) (string, error) {
+	if rest, ok := strings.CutPrefix(name, "$userhome/"); ok {
+		if e.Opt.Scope != record.ScopeUser || e.Env.UserHome == "" {
+			return "", fmt.Errorf("lifecycle: $userhome is only for user installs: %s", name)
+		}
+		path := filepath.Join(e.Env.UserHome, rest)
+		if !within(e.Env.UserHome, path) {
+			return "", fmt.Errorf("lifecycle: destination escapes the home folder: %s", name)
+		}
+		return path, nil
+	}
+	return destPath(l, name)
 }
 
 // destPath resolves an install destination. A plain relative name is under the
@@ -1087,7 +1105,7 @@ func (e *Engine) installDesktop(plan *Plan, stage string) ([]record.FileEntry, [
 	}
 	execPath := filepath.Join(plan.Layout.Bin, appShort(e.Script.Product.Meta))
 	if c.Install.Binary != nil && c.Install.Binary.To != "" {
-		execPath, err = destPath(plan.Layout, c.Install.Binary.To)
+		execPath, err = e.dest(plan.Layout, c.Install.Binary.To)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1286,7 +1304,7 @@ func (e *Engine) InstallFiles(ctx context.Context, actions []model.FileAction) e
 		if err != nil {
 			return err
 		}
-		dst, err := destPath(e.layoutForFiles(), action.To)
+		dst, err := e.dest(e.layoutForFiles(), action.To)
 		if err != nil {
 			return err
 		}
@@ -1536,15 +1554,29 @@ func userDesktopDir(home string) string {
 	return filepath.Join(home, "Desktop")
 }
 
+// gioTrust marks a launcher on the desktop as trusted, so it shows as an icon and
+// starts without an "untrusted launcher" prompt: GNOME and Cinnamon read
+// metadata::trusted, XFCE reads metadata::xfce-exe-checksum (the file's SHA-256).
+// Best effort: it needs gio and a session bus, which a desktop session has.
 func gioTrust(path string) error {
-	return exec.Command("gio", "set", path, "metadata::trusted", "true").Run()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
+	first := exec.Command("gio", "set", path, "metadata::trusted", "true").Run()
+	second := exec.Command("gio", "set", "-t", "string", path, "metadata::xfce-exe-checksum", hex.EncodeToString(sum[:])).Run()
+	if first != nil && second != nil {
+		return first
+	}
+	return nil
 }
 
 func (e *Engine) InstallFile(from, to, mode string) error {
 	if e.activeLayout.Prefix == "" {
 		return errors.New("lifecycle: install_file is only available during install")
 	}
-	dst, err := destPath(e.activeLayout, to)
+	dst, err := e.dest(e.activeLayout, to)
 	if err != nil {
 		return err
 	}
@@ -1561,4 +1593,62 @@ func name(p *Plan) string {
 		return p.Title
 	}
 	return p.Component
+}
+
+// checkSystemLibraries looks for shared libraries an installed program cannot find
+// and tells the person what to install, using the package names the script gives
+// for their distribution. It never fails the install: the program is in place and
+// the libraries can be added afterwards.
+func (e *Engine) checkSystemLibraries(c model.Component, plan *Plan) {
+	if c.Install.Binary == nil || plan.Scope == record.ScopeStaged {
+		return
+	}
+	ldd, err := exec.LookPath("ldd")
+	if err != nil {
+		return
+	}
+	bin, err := e.dest(plan.Layout, c.Install.Binary.To)
+	if err != nil {
+		return
+	}
+	out, _ := exec.Command(ldd, bin).CombinedOutput()
+	var missing []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if lib, _, ok := strings.Cut(line, "=> not found"); ok {
+			missing = append(missing, strings.TrimSpace(lib))
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	msg := fmt.Sprintf("%s needs system libraries that are not installed (%s).", name(plan), strings.Join(missing, ", "))
+	var pkgs []string
+	for _, d := range append([]string{e.Env.Distro}, e.Env.DistroLike...) {
+		if p := c.Requires.Packages[d]; len(p) > 0 {
+			pkgs = p
+			break
+		}
+	}
+	if cmd := installCommand(e.Env.PackageManager, pkgs); cmd != "" {
+		msg += " Install them with: " + cmd
+	}
+	e.Front.Message(front.LevelWarn, msg)
+}
+
+func installCommand(manager string, pkgs []string) string {
+	if len(pkgs) == 0 {
+		return ""
+	}
+	list := strings.Join(pkgs, " ")
+	switch manager {
+	case "apt-get":
+		return "sudo apt install " + list
+	case "dnf":
+		return "sudo dnf install " + list
+	case "pacman":
+		return "sudo pacman -S " + list
+	case "apk":
+		return "sudo apk add " + list
+	}
+	return ""
 }

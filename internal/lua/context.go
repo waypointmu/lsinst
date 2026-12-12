@@ -46,6 +46,11 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 		}
 	}
 	t.RawSetString("options", opts)
+	sel := L.CreateTable(0, len(c.Selected))
+	for id, on := range c.Selected {
+		sel.RawSetString(id, glua.LBool(on))
+	}
+	t.RawSetString("selected", sel)
 	paths := L.CreateTable(0, len(c.Paths))
 	for k, v := range c.Paths {
 		paths.RawSetString(k, glua.LString(v))

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/waypointmu/lsinst/internal/detect"
 	"github.com/waypointmu/lsinst/internal/layout"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/record"
@@ -214,5 +215,20 @@ func TestDestPathPurposes(t *testing.T) {
 		if _, err := destPath(l, bad); err == nil {
 			t.Errorf("%s should be refused", bad)
 		}
+	}
+}
+
+func TestUserHomeDestination(t *testing.T) {
+	e := &Engine{Env: detect.Environment{UserHome: "/home/u"}, Opt: Options{Scope: record.ScopeUser}}
+	l := layout.Layout{Prefix: "/home/u/.myapp"}
+	if got, err := e.dest(l, "$userhome/.local/share/x"); err != nil || got != "/home/u/.local/share/x" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if _, err := e.dest(l, "$userhome/../etc"); err == nil {
+		t.Fatal("escaping the home folder must be refused")
+	}
+	e.Opt.Scope = record.ScopeGlobal
+	if _, err := e.dest(l, "$userhome/x"); err == nil {
+		t.Fatal("$userhome is for user installs only")
 	}
 }

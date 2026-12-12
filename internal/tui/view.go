@@ -305,6 +305,13 @@ func (m *model) finish(w, h int) string {
 		}
 		b.WriteString(m.st.key.Render(box) + m.d.Launch.Label + "\n\n")
 	}
+	notes := m.notes
+	if m.launchErr != "" {
+		notes = append(append([]string{}, notes...), m.launchErr)
+	}
+	for _, n := range notes {
+		b.WriteString(m.st.bad.Render("! ") + wrap(n, w-2) + "\n\n")
+	}
 	b.WriteString(m.st.dim.Render("Press Enter to finish."))
 	return b.String()
 }

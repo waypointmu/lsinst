@@ -328,11 +328,23 @@ func (a *app) buildFinish() {
 		fltk.DrawLine2(x+11, y+25, x+18, y+32, x+30, y+16)
 		fltk.SetLineStyle(fltk.SOLID, 0)
 		msg := firstOf(a.d.UI.Finished, a.d.Name+" is installed.")
-		text(msg, x+60, y+6, w-60, 80, fltk.HELVETICA, 17, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+		text(msg, x+60, y+6, w-60, 60, fltk.HELVETICA, 17, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+		ny := y + 150
+		notes := a.notes
+		if a.launchErr != "" {
+			notes = append(append([]string{}, notes...), a.launchErr)
+		}
+		if len(notes) > 0 {
+			nh := h - 150
+			fltk.DrawBox(fltk.RFLAT_BOX, x, ny, w, nh, a.p.warn)
+			fltk.DrawBox(fltk.RFLAT_BOX, x+2, ny+2, w-4, nh-4, a.p.panel)
+			text("Please note", x+14, ny+10, w-28, 22, fltk.HELVETICA_BOLD, 14, a.p.warn, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+			text(strings.Join(notes, "\n\n"), x+14, ny+38, w-28, nh-46, fltk.HELVETICA, 13, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+		}
 	})
 	if a.d.Launch != nil {
 		a.launch = a.d.Launch.Default
-		a.launchT = newToggle(a.p, contentX+60, contentY+110, contentW-60, 34, a.d.Launch.Label, "", false, a.launch, func(v bool) { a.launch = v })
+		a.launchT = newToggle(a.p, contentX+60, contentY+82, contentW-60, 34, a.d.Launch.Label, "", false, a.launch, func(v bool) { a.launch = v })
 		a.launchT.Hide()
 	}
 }

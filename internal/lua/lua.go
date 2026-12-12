@@ -69,6 +69,8 @@ type Context struct {
 	Arch        string
 	Offline     bool
 	Options     map[string]string
+	// Selected holds the ids of the components in the install, where it is known.
+	Selected map[string]bool
 }
 
 type Script struct {

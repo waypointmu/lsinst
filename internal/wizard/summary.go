@@ -1,10 +1,13 @@
 package wizard
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/uistate"
@@ -34,8 +37,29 @@ func Launch(d lifecycle.Description, argv []string) error {
 	}
 	cmd := exec.Command(out[0], out[1:]...)
 	cmd.SysProcAttr = detach()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	return cmd.Process.Release()
+	// A program that dies at once (a missing library, a crash on start) is reported
+	// instead of vanishing; one still running after a moment has started.
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil {
+			return nil
+		}
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		if i := strings.IndexByte(msg, '\n'); i > 0 {
+			msg = msg[:i]
+		}
+		return fmt.Errorf("%s did not start: %s", filepath.Base(out[0]), msg)
+	case <-time.After(2 * time.Second):
+		return nil
+	}
 }

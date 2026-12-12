@@ -59,20 +59,22 @@ type app struct {
 	license  *toggle
 	accepted bool
 
-	bar      *bar
-	step     *fltk.Box
-	logs     []string
-	logBuf   *fltk.TextBuffer
-	logView  *fltk.TextDisplay
-	running  *install
-	stepText string
-	failed   string
-	finished bool
-	launch   bool
-	launchT  *toggle
-	finBox   *fltk.Box
-	stepCur  int
-	stepTot  int
+	bar       *bar
+	step      *fltk.Box
+	logs      []string
+	notes     []string
+	launchErr string
+	logBuf    *fltk.TextBuffer
+	logView   *fltk.TextDisplay
+	running   *install
+	stepText  string
+	failed    string
+	finished  bool
+	launch    bool
+	launchT   *toggle
+	finBox    *fltk.Box
+	stepCur   int
+	stepTot   int
 }
 
 func (a *app) answers() uistate.Answers {
@@ -302,7 +304,14 @@ func (a *app) onCancel() {
 
 func (a *app) finishUp() {
 	if a.launch && a.finished && a.tree.LaunchOffered() {
-		_ = a.c.launch(a.answers(), a.d.Launch.Argv)
+		if err := a.c.launch(a.answers(), a.d.Launch.Argv); err != nil {
+			// stay open and say why, instead of closing as if it worked
+			a.launchErr = err.Error()
+			a.launch = false
+			a.launchT.set(false)
+			a.finBox.Redraw()
+			return
+		}
 	}
 	a.win.Hide()
 }
@@ -347,6 +356,9 @@ func (a *app) onEvent(ev front.Event) {
 		a.step.Redraw()
 	case "log", "info":
 		a.appendLog(ev.Text)
+		if ev.Level == "warn" {
+			a.notes = append(a.notes, ev.Text)
+		}
 	case "done":
 		if ev.OK != nil && !*ev.OK {
 			a.failed = ev.Text

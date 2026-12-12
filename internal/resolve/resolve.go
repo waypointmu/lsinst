@@ -290,3 +290,12 @@ func appendUnique(list []string, s string) []string {
 	}
 	return append(list, s)
 }
+
+// InstallSet is the set of component ids in the result.
+func (r Result) InstallSet() map[string]bool {
+	out := make(map[string]bool, len(r.Order))
+	for _, id := range r.Order {
+		out[id] = true
+	}
+	return out
+}

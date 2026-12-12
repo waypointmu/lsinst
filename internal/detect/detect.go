@@ -16,10 +16,12 @@ import (
 )
 
 type Environment struct {
-	OS             string
-	Arch           string
-	Libc           string
-	Distro         string
+	OS     string
+	Arch   string
+	Libc   string
+	Distro string
+	// DistroLike lists the distribution and the ones it derives from (ID, then ID_LIKE).
+	DistroLike     []string
 	UserHome       string
 	StateBase      string
 	CacheBase      string
@@ -52,6 +54,7 @@ func Current(env map[string]string) Environment {
 		Arch:           runtime.GOARCH,
 		Libc:           libc(env),
 		Distro:         distro(),
+		DistroLike:     distroLike(),
 		UserHome:       home,
 		StateBase:      state,
 		CacheBase:      cache,
@@ -169,4 +172,26 @@ func parsePasswdShell(r io.Reader, username string) string {
 		}
 	}
 	return ""
+}
+
+// distroLike is the os-release ID followed by ID_LIKE, so a derivative such as Linux Mint
+// matches what is said about Ubuntu and Debian.
+func distroLike() []string {
+	f, err := os.Open("/etc/os-release")
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []string
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		switch {
+		case strings.HasPrefix(line, "ID="):
+			out = append([]string{strings.Trim(strings.TrimPrefix(line, "ID="), `"'`)}, out...)
+		case strings.HasPrefix(line, "ID_LIKE="):
+			out = append(out, strings.Fields(strings.Trim(strings.TrimPrefix(line, "ID_LIKE="), `"'`))...)
+		}
+	}
+	return out
 }

@@ -12,17 +12,37 @@ import (
 
 func (e *Engine) evalContext() lua.Context {
 	return lua.Context{
-		Mode:    "inspect",
-		Scope:   e.Opt.Scope,
-		Version: e.Script.Product.Meta.Version,
-		Channel: e.Opt.Channel,
-		GUI:     e.Opt.GUI,
-		Distro:  e.Env.Distro,
-		Arch:    e.Env.Arch,
-		Offline: e.Opt.Offline,
-		Options: e.Opt.Opts,
-		Shell:   e.Env.Shell,
+		Mode:     "inspect",
+		Scope:    e.Opt.Scope,
+		Version:  e.Script.Product.Meta.Version,
+		Channel:  e.Opt.Channel,
+		GUI:      e.Opt.GUI,
+		Distro:   e.Env.Distro,
+		Arch:     e.Env.Arch,
+		Offline:  e.Opt.Offline,
+		Options:  e.Opt.Opts,
+		Shell:    e.Env.Shell,
+		Selected: e.selectedIDs(),
 	}
+}
+
+// selectedIDs is the install as chosen so far: the requested components (or the
+// defaults), with what they depend on.
+func (e *Engine) selectedIDs() map[string]bool {
+	out := map[string]bool{}
+	if e.Tree == nil {
+		return out
+	}
+	want := e.Opt.Components
+	if len(want) == 0 {
+		want = e.Tree.Defaults()
+	}
+	if res, err := e.Tree.Resolve(want); err == nil || len(res.Order) > 0 {
+		for _, id := range res.Order {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 // buildCatalog expands generated components and works out which components can
