@@ -16,8 +16,8 @@ tarballs or `install.sh` scripts for developer software. What it lacks is an
 easy, universal installer that can:
 
 - install for one user or for every user;
-- prefer a native package, a tarball, an AppImage, or a language-specific layout
-  as appropriate;
+- install from a tarball, an AppImage, or a language-specific layout as
+  appropriate;
 - discover the maintainer's latest release without a hand-written updater;
 - upgrade, roll back, and uninstall through the same lifecycle everywhere;
 - bundle artifacts into an installer or fetch them at runtime;
@@ -46,19 +46,19 @@ not own packages that the system package manager owns.
 
 - **User**: installs into a user layout without root. The default is XDG
   (`~/.local/bin`, `~/.local/share`, and friends); legacy `~/bin` and
-  app-specific homes such as `~/.wpmu` are first-class layouts.
-- **Global**: installs for every user; prefers a native distribution package.
+  app-specific homes such as `~/.mytool` are first-class layouts.
+- **Global**: installs for every user, under `/usr/local` by default.
 - **Staged**: installs into a `DESTDIR`/`--root` tree for CI.
 
 ### Method
 
 The same application can be delivered as several artifacts. LSI selects one:
 
-| Target | Preferred | Fallbacks |
-|---|---|---|
-| User | Tarball into the selected user layout | AppImage, language adapter, explicit files |
-| Global | Published `.deb`/`.rpm`/`.pkg.tar.zst`/`.apk` | Build a native package from the tarball, `/usr/local` files |
-| Managed copy | Leave it to `dpkg`/`rpm`/`pacman`/brew | — |
+| Target | Method |
+|---|---|
+| User | Files into the selected user layout, from the bundled copy or a downloaded release |
+| Global | Files under `/usr/local` (or the script's layout), tracked by an install record |
+| Managed copy | Left to `dpkg`/`rpm`/`pacman`/brew; LSI never overwrites it |
 
 The selected method and its owner are recorded so future upgrades behave
 correctly.
@@ -70,10 +70,10 @@ The script chooses a layout preset and may override any directory:
 | Preset | Use |
 |---|---|
 | `xdg` | New apps; `$XDG_BIN_HOME` or `~/.local/bin`, plus XDG data/config/state/cache. |
-| `home-bin` | Legacy tools; `~/bin` and an app-specific home such as `~/.wpmu`. |
+| `home-bin` | Legacy tools; `~/bin` and an app-specific home such as `~/.mytool`. |
 | `opt` | Self-contained apps, Electron, and games under `~/.local/opt/<app>`. |
 | `fhs` | Global file installs under `/usr/local`. |
-| `native` | deb/rpm/pacman/apk under `/usr`. |
+| `native` | Files under `/usr`, for packagers. |
 | `staged` | CI and packaging under `--root`. |
 | `custom` | Explicit directories. |
 
@@ -174,7 +174,7 @@ lsinst run installer.lua
 lsinst build installer.lua -o Hello-Setup
 
 # Produce distributable application artifacts
-lsinst package installer.lua --format tar,deb,rpm
+lsinst package installer.lua --format tar
 
 # Check for and apply an update using the recorded policy
 lsinst check --app com.example.hello
@@ -185,13 +185,30 @@ Read more: [CLI.md](docs/CLI.md) for commands and flags,
 [UPGRADES.md](docs/UPGRADES.md) for update behavior, and
 [RELEASES.md](docs/RELEASES.md) for release discovery.
 
+## One installer, four ways to run it
+
+`lsinst build` bakes a package directory (the script, its assets, an optional
+graphical wizard) into one self-contained executable. The same file:
+
+| Started from | What happens |
+|---|---|
+| A desktop, by double-click | The graphical wizard opens. If it cannot start, the terminal wizard opens in a terminal window; failing that, a dialog says why. |
+| A terminal | The full-screen terminal wizard (`--front tui`), or one question per line (`--front plain`). |
+| A script or CI | `--yes` plus flags: `--scope`, `--prefix`, `--component`, `--exclude`, `--opt id=value`, `--answers FILE`, `--events json`. |
+| `ssh` without a display | The terminal wizard. |
+
+The wizard is driven by the script: a tree of components with dependencies and
+conflicts, options, a theme, and a launch step are all declared in Lua, and the
+graphical, terminal, plain and unattended fronts offer exactly the same choices
+because they share one resolver. See [SCRIPTING.md](docs/SCRIPTING.md) and
+[ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Status
 
-The specification, development plan, and runnable console core are in place:
-Lua host, GitHub and path release providers, checksum and archive safety,
-user and global installs, PATH integration, desktop validation, records, and
-Docker distro tests. GUI and window-manager integration are next. See
-[VALIDATION.md](docs/VALIDATION.md) for what has been tested.
+The console, terminal-UI and graphical fronts, the component resolver, bundled
+and downloaded sources, tools bundled with an installer, and the baked
+installer are implemented. See [VALIDATION.md](docs/VALIDATION.md) for what has
+been tested, and for what has not.
 
 ## Documentation
 

@@ -46,8 +46,8 @@ Precedence:
 | App | Preset | Why |
 |---|---|---|
 | New CLI or GUI app | `xdg` | Standard user data and desktop integration. |
-| `wpmu` | `home-bin` | Preserves `~/bin/wpmu` and `~/.wpmu/lib/wpmu`. |
-| WaypointMU Client | `xdg` | Matches its current `~/.local` layout. |
+| `mytool` | `home-bin` | Preserves `~/bin/mytool` and `~/.mytool/lib/mytool`. |
+| MyApp | `xdg` | Matches its current `~/.local` layout. |
 | Electron, game, self-contained app | `opt` | Keeps the app tree together. |
 | Global file install | `fhs` | `/usr/local` convention. |
 | deb/rpm/pacman/apk | `native` | The package manager owns `/usr`. |
@@ -131,26 +131,26 @@ it.
 
 ```lua
 installer.meta{
-  id = "org.waypointmu.wpmu",
-  short = "wpmu",
+  id = "org.example.mytool",
+  short = "mytool",
   -- ...
 }
 
 installer.layout{
   kind = "home-bin",
-  home = "$HOME/.wpmu",
+  home = "$HOME/.mytool",
   bin = "$HOME/bin",
-  lib = "$HOME/.wpmu/lib/wpmu",
+  lib = "$HOME/.mytool/lib/mytool",
 }
 
 installer.component{
-  id = "wpmu",
-  source = { provider = "github", repo = "waypointmu/wpmu",
-             asset = "wpmu-{version}-linux-{arch}.tar.gz",
+  id = "mytool",
+  source = { provider = "github", repo = "example/mytool",
+             asset = "mytool-{version}-linux-{arch}.tar.gz",
              checksums = "SHA256SUMS" },
   payload = { kind = "archive" },
   install = {
-    binary = { from = "bin/wpmu", to = "bin/wpmu" },
+    binary = { from = "bin/mytool", to = "bin/mytool" },
     path = { dirs = { "bin" }, target = "auto" },
   },
   update = { policy = "auto" },
@@ -163,7 +163,7 @@ Read more: [SCRIPTING.md](SCRIPTING.md), [PATH.md](PATH.md), and
 The script normally leaves `method` as `auto`. It can force one:
 
 ```lua
-installer.component{ id = "wpmu", method = "tar", ... }
+installer.component{ id = "mytool", method = "tar", ... }
 ```
 
 Read more: [SCRIPTING.md](SCRIPTING.md#components).
@@ -215,7 +215,7 @@ A user tarball install looks like:
 
 Read more: [SPEC.md](SPEC.md) section 11 and [PATH.md](PATH.md).
 
-A wpmu-style install looks like:
+A mytool-style install looks like:
 
 ```json
 {
@@ -226,8 +226,8 @@ A wpmu-style install looks like:
   "update_policy": "self",
   "paths": {
     "bin": "/home/u/bin",
-    "lib": "/home/u/.wpmu/lib/wpmu",
-    "data": "/home/u/.wpmu"
+    "lib": "/home/u/.mytool/lib/mytool",
+    "data": "/home/u/.mytool"
   }
 }
 ```

@@ -9,9 +9,9 @@ providers through the same declarations. The normative rules are in
 ```lua
 source = {
   provider = "github",
-  repo = "waypointmu/wpmu",
+  repo = "example/mytool",
   channels = { stable = "v*-rel", beta = "v*-beta*", alpha = "v*-alpha*" },
-  asset = "wpmu-{version}-linux-{arch}.tar.gz",
+  asset = "mytool-{version}-linux-{arch}.tar.gz",
   checksums = "SHA256SUMS",
 }
 ```
@@ -47,7 +47,7 @@ installer script.
 | `alpha` | `v1.4.0-alpha1`, `v1.4.0-alpha.3` |
 | `newest` | Any valid version, including prereleases |
 
-Final releases may use a `-rel` suffix, as WaypointMU does. The suffix is stripped
+Final releases may use a `-rel` suffix, as many projects do. The suffix is stripped
 for version comparison and file naming. Pre-release identifiers use semantic
 versioning rules.
 

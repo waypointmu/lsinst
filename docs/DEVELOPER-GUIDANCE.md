@@ -96,7 +96,7 @@ Rules:
 
 ## 4. Legacy and app-specific homes
 
-Some applications already use a dedicated home such as `~/.wpmu`. That is valid
+Some applications already use a dedicated home such as `~/.mytool`. That is valid
 and fully supported by the `home-bin` layout.
 
 When an application moves to XDG paths:

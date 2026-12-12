@@ -83,9 +83,9 @@ installer.layout{ kind = "xdg" }
 
 installer.layout{
   kind = "home-bin",
-  home = "$HOME/.wpmu",
+  home = "$HOME/.mytool",
   bin = "$HOME/bin",
-  lib = "$HOME/.wpmu/lib/wpmu",
+  lib = "$HOME/.mytool/lib/mytool",
 }
 
 installer.layout{
@@ -113,15 +113,15 @@ installer.component{
   default = true,
   source = {
     provider = "github",
-    repo = "waypointmu/waypointmu-client",
+    repo = "example/myapp",
     channels = { stable = "v*-rel", beta = "v*-beta*", alpha = "v*-alpha*" },
-    asset = "waypointmu-client-{version}-linux-{arch}.tar.gz",
+    asset = "myapp-{version}-linux-{arch}.tar.gz",
     checksums = "SHA256SUMS",
   },
   payload = { kind = "archive" },
   install = {
-    binary = { from = "waypointmu-client", to = "bin/waypointmu-client" },
-    desktop = { file = "waypointmu-client.desktop", icon = "waypointmu-client.png" },
+    binary = { from = "myapp", to = "bin/myapp" },
+    desktop = { file = "myapp.desktop", icon = "myapp.png" },
   },
   requires = {
     commands = { "sh" },
@@ -247,26 +247,136 @@ explicit optional action and the user confirms it.
 Read more: [METHODS.md](METHODS.md#failure-behavior) and
 [DEVELOPER-GUIDANCE.md](DEVELOPER-GUIDANCE.md).
 
-## Pages
+## Component tree
 
-Pages are declarative identifiers:
+Components can be organised in groups, depend on one another, and be switched
+on or off by the system they run on. A component with no files of its own
+(`provider = "none"`) is driven entirely by its hooks.
 
 ```lua
-installer.pages{
-  "welcome",
-  "license",
-  "scope",
-  "components",
-  "directory",
-  "options",
-  "review",
-  "progress",
-  "finish",
+installer.group{ id = "libs", title = "Libraries", description = "Shared by both clients." }
+
+installer.component{
+  id = "gui", title = "Desktop client",
+  default = true,            -- ticked in a fresh wizard
+  gui = true,                -- needs a graphical session; unavailable otherwise
+  depends = { "lib-core" },  -- pulled in automatically, shown as "needed by"
+  conflicts = { "gui-legacy" },
+  size = 52 * 1024 * 1024,   -- an estimate shown in the wizard
+  when = function(ctx)       -- hide or disable by system; the second value is shown as the reason
+    return ctx.arch == "amd64", "only for 64-bit Intel"
+  end,
+}
+
+installer.component{
+  id = "lib-core", parent = "libs", title = "Core library", required = true,
+  source = { provider = "none", version = "1.2.0" },
+  hooks = { install = function(ctx) ctx:log("info", "installing the library") end },
 }
 ```
 
-The console, GUI, and silent fronts render the same pages. Flags and unattended
-mode may supply answers and skip pages.
+| Field | Meaning |
+|---|---|
+| `parent` | Id of a group; shown nested. Groups hold only other nodes. |
+| `default` / `required` | Ticked at start / always installed and cannot be unticked. |
+| `depends` | All of these are installed too, before this one. A group means all its members. |
+| `depends_any` | At least one of these; if none is chosen the first available is added. |
+| `conflicts` | Refuses a selection that contains any of these. |
+| `gui` | Needs a graphical session. |
+| `when(ctx)` | Returns `ok[, reason]`. `ctx` has `gui`, `distro`, `arch`, `scope`, `offline`, `options`. |
+| `scopes` | `{ "user", "global" }` limits where it can be installed. |
+| `hooks` | A table of hook functions for this component (`pre_install`, `install`, `post_install`, ...). |
+
+One resolver serves every front, so the graphical wizard, the terminal wizard,
+the plain prompts and `--component`/`--exclude` always agree. A cycle or an
+unavailable dependency is an error that names both components.
+
+### Generated components
+
+`installer.components_from` runs once, with a context that may run bundled tools
+(see below), and returns more components:
+
+```lua
+installer.components_from(function(ctx)
+  local out = {}
+  for _, item in ipairs(ctx:tool("repo"):json{ "list", "--json" }) do
+    out[#out + 1] = {
+      id = "lib-" .. item.name, title = item.title, parent = "libs",
+      source = { provider = "none", version = item.version },
+      hooks = { install = function(c) c:tool("repo"):run{ "install", item.name } end },
+    }
+  end
+  return out
+end)
+```
+
+## Bundled and downloaded sources
+
+A component may carry a copy inside the installer and also know where to
+download releases:
+
+```lua
+installer.meta{ ..., source = "bundled" }   -- default for the whole installer
+
+installer.component{
+  id = "app",
+  source  = { provider = "github", repo = "example/app", asset = "app-{version}-linux-{arch}.tar.gz", checksums = "SHA256SUMS" },
+  bundled = { path = "payload/app", version = "1.4.0" },
+  ...
+}
+```
+
+`--source bundled` always uses the copy in the installer; `--source fetch`
+downloads; `--source auto` downloads when a newer release exists and falls back
+to the bundled copy when the network fails. `--offline` implies the bundled
+copy.
+
+## Tools
+
+A helper program shipped in the package can be run from the script. It is
+extracted with the installer, so it needs no network and no installation.
+
+```lua
+installer.tool{ id = "repo", path = "payload/tools/repo-{arch}" }   -- needs the "process" capability
+
+local listing = ctx:tool("repo"):json{ "list", "--json" }    -- parsed JSON
+ctx:tool("repo"):run{ "install", "lib", timeout = "3m" }     -- { exit, stdout, stderr }
+```
+
+The Lua environment also has `ctx:run_json{ argv = {...} }`, `ctx:path("payload/x")`
+(a path inside the package), and `on_line = function(line) ... end` in a command
+spec to follow its output as it is printed.
+
+## Options, theme and finish
+
+```lua
+installer.option{ id = "shortcut", type = "bool", default = true, label = "Create a desktop shortcut",
+                  when = function(ctx) return ctx.gui end }
+installer.option{ id = "channel", type = "choice", default = "stable", label = "Channel",
+                  choices = { "stable", { value = "beta", label = "Beta" } } }
+
+installer.ui{ title = "MyApp Setup", subtitle = "...", icon = "brand/icon.png", logo = "brand/icon.png",
+              accent = "#2DD4D4", background = "#0B1220", welcome = "...", finished = "...", license = "LICENSE.txt" }
+
+installer.finish{ launch = { label = "Start MyApp now", argv = { "$bin/myapp" }, component = "gui", default = true } }
+```
+
+Option values are in `ctx.options` and set from the command line with
+`--opt id=value`. `$bin`, `$lib`, `$data`, `$config`, `$prefix` and `$home` in a
+launch command or a shortcut are replaced from the installed layout.
+
+```lua
+ctx:shortcut{ name = "MyApp", exec = "$bin/myapp", icon = "myapp", categories = "Utility;", where = "desktop" }  -- or "menu"
+ctx:install_file{ from = "/abs/path/file", to = "share/myapp/file", mode = "0644" }                              -- recorded for uninstall
+```
+
+## Pages
+
+`installer.pages{}` lists the steps. The fronts show them in this order:
+`welcome`, `license` (only with `installer.ui{ license = ... }`), `components`,
+`scope` and `directory` (one *Location* step), `options` (only when an option is
+visible), `review`, `progress`, `finish`. Flags and unattended mode supply
+answers and skip the interactive steps.
 
 Read more: [SPEC.md](SPEC.md) section 5.4 and [CLI.md](CLI.md) for front
 selection.

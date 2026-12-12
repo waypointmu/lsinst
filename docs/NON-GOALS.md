@@ -77,6 +77,6 @@ goal for LSI 1.0.
 
 ## LSI does not replace the application's own updater
 
-Applications such as `wpmu` may keep their own `/update` command. The `lsi-1`
+Applications such as `mytool` may keep their own `/update` command. The `lsi-1`
 record and update policy tell that updater whether it is allowed to act. For a
 package-managed copy, it is not.

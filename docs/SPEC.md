@@ -352,15 +352,15 @@ installer.component{
   default = true,
   source = {
     provider = "github",
-    repo = "waypointmu/waypointmu-client",
+    repo = "example/myapp",
     channels = { stable = "v*-rel", beta = "v*-beta*", alpha = "v*-alpha*" },
-    asset = "waypointmu-client-%s-linux-%s.tar.gz",
+    asset = "myapp-%s-linux-%s.tar.gz",
     checksums = "SHA256SUMS",
   },
   payload = { kind = "archive" },
   install = {
-    binary = { from = "waypointmu-client", to = "bin/waypointmu-client" },
-    desktop = { file = "waypointmu-client.desktop", icon = "waypointmu-client.png" },
+    binary = { from = "myapp", to = "bin/myapp" },
+    desktop = { file = "myapp.desktop", icon = "myapp.png" },
   },
   requires = {
     commands = { "sh" },
@@ -625,7 +625,7 @@ A `custom` layout MUST provide `bin` and `data`; other directories default to th
 | Kind | Typical use |
 |---|---|
 | `xdg` | New CLI and GUI applications. Binaries in `$XDG_BIN_HOME` or `~/.local/bin`; data/config/state/cache under XDG. |
-| `home-bin` | Existing tools that use `~/bin` and an app-specific home, such as wpmu's `~/bin/wpmu` and `~/.wpmu/lib/wpmu`. |
+| `home-bin` | Existing tools that use `~/bin` and an app-specific home, such as mytool's `~/bin/mytool` and `~/.mytool/lib/mytool`. |
 | `opt` | Self-contained applications, Electron apps, and games under `~/.local/opt/{app}` with a small wrapper in the bin directory. |
 | `custom` | Anything else, with explicit directories. |
 

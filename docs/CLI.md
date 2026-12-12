@@ -92,7 +92,7 @@ lsinst run --console --scope user --layout home-bin installer.lua
 lsinst doctor installer.lua --json
 
 # Bake an installer
-lsinst build installer.lua -o WaypointMU-Setup
+lsinst build installer.lua -o MyApp-Setup
 
 # Build and package application artifacts
 lsinst package installer.lua --format tar,deb,rpm --out dist/
@@ -177,15 +177,35 @@ Mirror and test overrides are ignored in privileged contexts.
 | 9 | Rollback failure |
 | 10 | Network failure |
 
+## Selecting components and answering from flags
+
+| Flag | Meaning |
+|---|---|
+| `--component ID[,ID]` | Install these components and what they depend on (repeatable). A group id means its members. |
+| `--exclude ID[,ID]` | Leave these out unless another selected component needs them. |
+| `--opt ID=VALUE` | Set an `installer.option` (repeatable). |
+| `--source auto\|bundled\|fetch` | Use the copy inside the installer, download the newest release, or use the newer of the two (falling back to the bundled copy when the network fails). The script may set the default in `installer.meta{ source = ... }`. |
+| `--answers FILE` | Read `scope`, `prefix`, `components`, `exclude`, `options`, `add_path` and `source` from JSON; flags override it. |
+| `--events json` | Print progress as JSON lines (`step`, `log`, `info`, `done`). The graphical front and elevated installs use this. |
+| `--front tui\|plain\|silent` | Terminal wizard, one question per line, or no output but errors. |
+
+`lsinst inspect --json SCRIPT` prints the wizard description: pages, options,
+the component tree with availability reasons and defaults, theme and launch step.
+
+`lsinst session SCRIPT` is the JSON-lines protocol behind the graphical wizard.
+
 ## Baked installers
 
 A baked installer accepts the same runtime flags that make sense without a script
 argument:
 
 ```sh
-./WaypointMU-Setup --console
-./WaypointMU-Setup --scope global --yes
-./WaypointMU-Setup --dry-run --json
+./MyApp-Setup                          # desktop: graphical wizard; terminal: full-screen wizard
+./MyApp-Setup --gui                    # force the graphical wizard
+./MyApp-Setup --front plain            # one question per line
+./MyApp-Setup --yes --scope user --component gui --exclude libs-extra
+sudo ./MyApp-Setup --yes --scope global
+./MyApp-Setup --dry-run --json
 ```
 
 Read more: [ARCHITECTURE.md](ARCHITECTURE.md) and [SPEC.md](SPEC.md) section 4.2.

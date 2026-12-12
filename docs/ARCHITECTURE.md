@@ -44,35 +44,62 @@ The runtime never runs pipeline steps and never needs an application toolchain.
 
 ## Launcher and fronts
 
-`lsinst build` produces a self-contained launcher. The launcher is a static,
-CGO-free executable that embeds:
+`lsinst build` produces a self-contained executable: the static, CGO-free
+runtime, followed by a zstd tar of the package (script, assets, payload, tools)
+and the optional graphical wizard, closed by a footer with a SHA-256 of the
+payload. The runtime is a static non-PIE ELF so that desktop file managers
+classify it as an executable (`application/x-executable`) and run it on
+double-click.
 
-- the console runtime;
-- the GUI runtime when available;
-- the Lua script and declared assets;
-- an optional payload for offline installers.
+### Choosing a front (`internal/launch`)
 
-At startup the launcher chooses a front. The GUI runtime may be a cgo binary
-built with `github.com/pwiecz/go-fltk`. If GUI initialization fails, the launcher
-falls back to the console runtime.
+| Situation | Front |
+|---|---|
+| `--gui`, or no arguments, no terminal, and a reachable display | graphical wizard |
+| a terminal, no `--yes` | terminal wizard (`tui`), or `plain` when `TERM` is dumb |
+| `--yes`, a pipe, `--front silent`, `--events json` | unattended |
+| no terminal and no display | a message on stderr and in `~/.cache/lsinst/<app>.log` |
 
-The front interface is shared:
+Reachable means the X11 socket or the Wayland socket exists, not merely that the
+variables are set.
+
+The graphical wizard is supervised: one instance at a time (a lock in the
+runtime directory), extraction in a private directory that is removed on every
+path, and on failure the next best thing: the terminal wizard in a terminal
+emulator window, then a `zenity`/`kdialog`/`xmessage` dialog, then the log.
+Extraction avoids filesystems mounted `noexec`.
+
+### One model, several views
 
 ```
-Info(page)
-SelectScope()
-SelectComponents()
-SelectDirectory()
-Confirm()
-Progress(step, done)
-Message(level, text)
+installer.lua ──▶ lua ──▶ lifecycle.Engine ──▶ uistate.Description
+                                  ▲                    │
+              resolve.Tree ───────┘        ┌───────────┼─────────────┐
+                                          tui        plain      gui (session)
+                                           └────── wizard.Runner ───┘
+                                                  lsinst run --events json
 ```
 
-Read more: [SPEC.md](SPEC.md) section 4.3,
-[SCRIPTING.md](SCRIPTING.md#pages), and [CLI.md](CLI.md#front-selection).
+- `internal/resolve` turns choices into an ordered selection (dependencies,
+  alternatives, conflicts, groups, unavailable components, cycles).
+- `internal/uistate` holds the description of a wizard, the answers, the review
+  summary and the component tree state machine, with no engine dependencies, so
+  the graphical front can use it.
+- `internal/wizard` wraps an engine for the fronts and starts installs as child
+  processes, elevated with `pkexec` (graphical) or `sudo` (terminal) when the
+  scope is global.
+- `internal/tui` is the full-screen wizard (bubbletea).
+- `lsinst session` serves the graphical wizard over JSON lines: `describe`,
+  `preview`, `command`, `launch`. The graphical wizard holds no installer logic.
+- Every front starts the install the same way, `lsinst run ... --events json`,
+  which is also the unattended mode. A script-driven install therefore behaves
+  exactly like a click-driven one.
 
-The console front uses the terminal. The GUI front renders the same pages with
-FLTK widgets. The test front records answers for golden tests.
+The graphical wizard (`gui/`, FLTK) is a separate module because it needs cgo.
+Its widgets are drawn by hand and themed from `installer.ui`.
+
+Read more: [SPEC.md](SPEC.md) section 4.3, [SCRIPTING.md](SCRIPTING.md#pages),
+and [CLI.md](CLI.md#front-selection).
 
 ## Lua host and sandbox
 
@@ -166,14 +193,6 @@ managed copy.
 The shell/profile detector never sources user profiles during install. `doctor`
 may verify the login `PATH` with a timeout.
 
-## Native packaging
-
-When a global install has no published native artifact, the packaging component
-stages the payload and generates a package with `nfpm` or an equivalent embedded
-generator. The generated package is then installed with the distribution's
-package manager. Package metadata records the same provenance as the `lsi-1`
-record.
-
 ## Data flow
 
 ```
@@ -230,4 +249,4 @@ Read more: [SPEC.md](SPEC.md) section 4 and [CONTRIBUTING.md](../CONTRIBUTING.md
 - Provider tests with a fake release API and atom feed.
 - Container tests for user, staged, and global installs.
 - GUI smoke tests under Xvfb or a headless compositor.
-- End-to-end tests against real WaypointMU releases in a disposable HOME.
+- End-to-end tests against real releases in a disposable HOME.
