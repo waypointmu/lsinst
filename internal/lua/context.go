@@ -71,6 +71,7 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 	t.RawSetString("shortcut", L.NewFunction(s.luaShortcut))
 	t.RawSetString("install_file", L.NewFunction(s.luaInstallFile))
 	t.RawSetString("write_file", L.NewFunction(s.luaWriteFile))
+	t.RawSetString("at_uninstall", L.NewFunction(s.luaAtUninstall))
 	return t
 }
 

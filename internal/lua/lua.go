@@ -49,6 +49,8 @@ type Host interface {
 	// InstallFile puts one file in place and records it: copied from an absolute source path, or
 	// written from content.
 	InstallFile(spec FileSpec) error
+	// AtUninstall records a command to run when the application is uninstalled, before its files go.
+	AtUninstall(argv []string, timeout time.Duration) error
 }
 
 // FileSpec is one file for Host.InstallFile. To is relative to the install prefix, or starts with

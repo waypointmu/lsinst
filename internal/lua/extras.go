@@ -468,3 +468,29 @@ func (s *Script) luaWriteFile(L *glua.LState) int {
 	L.Push(glua.LTrue)
 	return 1
 }
+
+// luaAtUninstall is ctx:at_uninstall{ argv = {...}, timeout = "60s" }: a command the uninstall runs, before
+// the installed files are removed. For what the install put where the record has no file entry for (a folder
+// another program filled, say). The command is stored with the install record.
+func (s *Script) luaAtUninstall(L *glua.LState) int {
+	if err := s.requireCap("process"); err != nil {
+		return luaError(L, err)
+	}
+	if s.host == nil {
+		return luaError(L, errNoHost)
+	}
+	t := L.CheckTable(2)
+	argv := stringArray(t.RawGetString("argv"))
+	if len(argv) == 0 {
+		return luaError(L, errArgvRequired)
+	}
+	timeout, err := parseTimeout(L, t.RawGetString("timeout"))
+	if err != nil {
+		return luaError(L, err)
+	}
+	if err := s.host.AtUninstall(argv, timeout); err != nil {
+		return luaError(L, err)
+	}
+	L.Push(glua.LTrue)
+	return 1
+}

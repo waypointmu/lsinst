@@ -179,11 +179,20 @@ type Record struct {
 	Source       *Source           `json:"source,omitempty"`
 	Components   []Component       `json:"components"`
 	Files        []FileEntry       `json:"files,omitempty"`
-	Integration  Integration       `json:"integration"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
-	Generator    string            `json:"generator,omitempty"`
-	Previous     *Record           `json:"previous,omitempty"`
+	// Uninstall are commands the installer asked to have run, in order, when this is uninstalled (before its
+	// files are removed): for what the install put somewhere the record has no file entry for.
+	Uninstall   []Command   `json:"uninstall,omitempty"`
+	Integration Integration `json:"integration"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	Generator   string      `json:"generator,omitempty"`
+	Previous    *Record     `json:"previous,omitempty"`
+}
+
+// Command is one command to run, with the longest it may take.
+type Command struct {
+	Argv    []string `json:"argv"`
+	Timeout string   `json:"timeout,omitempty"` // a duration like "60s"; empty is a minute
 }
 
 func (r Record) Validate() error {

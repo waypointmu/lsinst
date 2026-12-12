@@ -372,6 +372,15 @@ ctx:write_file{ to = "$lib/VERSION", content = "1.2.0\n" }                      
 ctx:write_file{ to = "$root/etc/myapp/site.conf", content = "# defaults\n", config = true }                       -- one the administrator edits
 ```
 
+```lua
+ctx:at_uninstall{ argv = { "/usr/local/bin/myapp", "--forget-plugins" }, timeout = "60s" }   -- needs the "process" capability
+```
+
+`ctx:at_uninstall` keeps a command with the install record. The uninstall runs the commands, in order, before it removes
+the recorded files, so a program the install put in place is still there to run. It is for what the install put where
+the record has no file entry for (a folder another program filled). A failing command is reported and does not stop the
+uninstall. (The `pre_uninstall`, `uninstall` and `post_uninstall` hook names are reserved; use this.)
+
 Destinations (`to`): a plain name is under the install prefix. `$bin`, `$lib`, `$data` and `$config` are those
 folders of the layout, wherever it puts them. `$userhome/...` is the user's home folder (user installs only);
 `$root/...` is the filesystem root, such as `/etc` (global installs only, where the installer runs as root).

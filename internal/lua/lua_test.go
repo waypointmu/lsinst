@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/waypointmu/lsinst/internal/model"
 	"github.com/waypointmu/lsinst/internal/record"
@@ -30,6 +31,8 @@ func (h *fakeHost) Download(ctx context.Context, spec DownloadSpec) (string, err
 }
 
 func (h *fakeHost) InstallFile(spec FileSpec) error { return nil }
+
+func (h *fakeHost) AtUninstall(argv []string, timeout time.Duration) error { return nil }
 
 func (h *fakeHost) Shortcut(spec ShortcutSpec) (string, error) { return "", nil }
 

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,6 +119,7 @@ type Engine struct {
 	staging      string
 	activeLayout layout.Layout
 	extra        []record.FileEntry
+	atUninstall  []record.Command
 	component    model.Component
 	components   []model.Component
 	Tree         *resolve.Tree
@@ -428,6 +430,7 @@ func (e *Engine) Resolve(ctx context.Context) (*Plan, error) {
 }
 
 func (e *Engine) Install(ctx context.Context) error {
+	e.atUninstall = nil
 	product, err := e.ResolveAll(ctx)
 	if err != nil {
 		return err
@@ -766,6 +769,7 @@ func (e *Engine) buildRecord(product *ProductPlan, files []record.FileEntry, des
 		},
 		Components: components,
 		Files:      files,
+		Uninstall:  slices.Clone(e.atUninstall),
 		Integration: record.Integration{
 			Desktop:     desktop,
 			Icons:       icons,
@@ -1429,6 +1433,26 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 			f.Message(front.LevelWarn, fmt.Sprintf("PATH cleanup for %s: %v", entry.Dir, err))
 		}
 	}
+	// what the install put where the record has no file for: the script asked for these to run first
+	for _, c := range rec.Uninstall {
+		if len(c.Argv) == 0 {
+			continue
+		}
+		timeout := time.Minute
+		if d, err := time.ParseDuration(c.Timeout); err == nil && d > 0 {
+			timeout = d
+		}
+		cctx, cancel := context.WithTimeout(ctx, timeout)
+		out, err := exec.CommandContext(cctx, c.Argv[0], c.Argv[1:]...).CombinedOutput()
+		cancel()
+		if err != nil {
+			f.Message(front.LevelWarn, fmt.Sprintf("%s: %v", filepath.Base(c.Argv[0]), err))
+			continue
+		}
+		if text := strings.TrimSpace(string(out)); text != "" {
+			f.Message(front.LevelInfo, text)
+		}
+	}
 	for i := len(rec.Files) - 1; i >= 0; i-- {
 		file := rec.Files[i]
 		if file.Type == record.FileDir {
@@ -1599,6 +1623,12 @@ func gioTrust(path string) error {
 	if first != nil && second != nil {
 		return first
 	}
+	return nil
+}
+
+// AtUninstall keeps a command for the install record; the uninstall runs it.
+func (e *Engine) AtUninstall(argv []string, timeout time.Duration) error {
+	e.atUninstall = append(e.atUninstall, record.Command{Argv: slices.Clone(argv), Timeout: timeout.String()})
 	return nil
 }
 

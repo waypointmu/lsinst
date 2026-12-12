@@ -342,3 +342,48 @@ func TestRootDestinationIsForGlobalInstalls(t *testing.T) {
 		t.Fatal("escaping the root must be refused")
 	}
 }
+
+// A command the script asked to run at uninstall is kept with the record and run before the files go.
+func TestAtUninstallRunsBeforeTheFilesGo(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "payload", "core"), 0o755)
+	marker := filepath.Join(t.TempDir(), "marker")
+	script := `
+installer.meta{ id = "u.app", name = "U", version = "1.0.0", capabilities = { "filesystem", "process" } }
+installer.layout{ kind = "xdg" }
+installer.component{
+  id = "core", default = true, source = { provider = "local", path = "payload/core", version = "1.0.0" },
+  hooks = { install = function(ctx)
+    ctx:write_file{ to = "$data/VERSION", content = "1.0.0\n" }
+  end },
+}
+installer.on("post_install", function(ctx)
+  ctx:at_uninstall{ argv = { "/bin/sh", "-c", "test -f " .. ctx.paths.data .. "/VERSION && echo seen > ` + marker + `" } }
+end)
+`
+	os.WriteFile(filepath.Join(dir, "installer.lua"), []byte(script), 0o644)
+	home := t.TempDir()
+	s, err := lua.Load(filepath.Join(dir, "installer.lua"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	e, err := New(s, Options{Scope: record.ScopeUser, Home: home, StateBase: filepath.Join(home, "state"),
+		CacheBase: filepath.Join(home, "cache"), Env: map[string]string{"HOME": home, "PATH": "/usr/bin"}, NoAddPath: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := e.Store.Load("u.app")
+	if err != nil || len(rec.Uninstall) != 1 || rec.Uninstall[0].Argv[0] != "/bin/sh" {
+		t.Fatalf("%v %+v", err, rec.Uninstall)
+	}
+	if err := Uninstall(context.Background(), e.Store, front.NewSilent(os.Stderr), "u.app"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(marker); err != nil || strings.TrimSpace(string(b)) != "seen" {
+		t.Fatalf("the command did not run before the files went: %v %q", err, b)
+	}
+}
