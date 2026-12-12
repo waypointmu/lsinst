@@ -11,18 +11,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/container"
-	"github.com/waypointmu/lsinst/internal/desktop"
 	"github.com/waypointmu/lsinst/internal/detect"
 	"github.com/waypointmu/lsinst/internal/front"
 	"github.com/waypointmu/lsinst/internal/layout"
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/model"
-	nativepkg "github.com/waypointmu/lsinst/internal/pkg"
 	"github.com/waypointmu/lsinst/internal/record"
 	"github.com/waypointmu/lsinst/internal/registry"
 	"github.com/waypointmu/lsinst/internal/version"
@@ -82,8 +79,6 @@ func Run(args []string, cfg Config) int {
 		return runInspectBundle(args[1:], cfg)
 	case "build":
 		return runBuild(args[1:], cfg)
-	case "package":
-		return runPackage(args[1:], cfg)
 	default:
 		fmt.Fprintf(cfg.Stderr, "lsinst: unknown command %q\n\n", args[0])
 		usage(cfg.Stderr)
@@ -552,129 +547,6 @@ type inspectResult struct {
 	Components []inspectComponent `json:"components"`
 }
 
-func runPackage(args []string, cfg Config) int {
-	args = reorderArgs(args)
-	fs := newFlags("package", cfg.Stderr)
-	out := fs.String("out", "", "output directory")
-	formats := fs.String("format", "deb,rpm", "comma-separated: deb,rpm,archlinux,apk")
-	arch := fs.String("arch", runtime.GOARCH, "target architecture")
-	target := fs.String("target", "", "target distribution family for dependency names")
-	var components []string
-	fs.Func("component", "package this component (repeatable)", func(v string) error {
-		components = append(components, v)
-		return nil
-	})
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if fs.NArg() != 1 {
-		fmt.Fprintln(cfg.Stderr, "lsinst: package requires one package directory")
-		return 2
-	}
-	if *out == "" {
-		fmt.Fprintln(cfg.Stderr, "lsinst: package requires --out")
-		return 2
-	}
-	scriptPath := filepath.Join(fs.Arg(0), "installer.lua")
-	script, err := lua.Load(scriptPath, nil)
-	if err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return 1
-	}
-	defer script.Close()
-	var wanted []string
-	for _, f := range splitList(*formats) {
-		wanted = append(wanted, f)
-	}
-	if len(wanted) == 0 {
-		fmt.Fprintln(cfg.Stderr, "lsinst: package requires at least one format")
-		return 2
-	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return 1
-	}
-	meta := script.Product.Meta
-	var entries []container.NativeEntry
-	for _, c := range script.Product.Components {
-		if len(components) > 0 && !stringIn(components, c.ID) {
-			continue
-		}
-		if c.Source.Provider != "local" {
-			fmt.Fprintf(cfg.Stderr, "lsinst: package requires a local source for component %s\n", c.ID)
-			return 1
-		}
-		name := nativeName(meta.Short, c.ID)
-		version := c.Source.Version
-		if version == "" {
-			version = meta.Version
-		}
-		version = strings.ReplaceAll(version, "-", "~")
-		for _, format := range wanted {
-			fam := packageFamily(format, *target)
-			pkgArch := packageArch(format, *arch)
-			depends := nativeDepends(c, format, fam)
-			files, cleanup, err := nativeFiles(c)
-			if err != nil {
-				fmt.Fprintf(cfg.Stderr, "lsinst: %s: %v\n", c.ID, err)
-				return 1
-			}
-			destDir := filepath.Join(*out, format)
-			if err := os.MkdirAll(destDir, 0o755); err != nil {
-				cleanup()
-				fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-				return 1
-			}
-			dest := filepath.Join(destDir, nativeFileName(name, version, pkgArch, format))
-			res, err := nativepkg.Build(format, nativepkg.Spec{
-				Name:        name,
-				Arch:        pkgArch,
-				Platform:    "linux",
-				Version:     version,
-				Release:     "1",
-				Section:     "utils",
-				Priority:    "optional",
-				Maintainer:  "WaypointMU <support@waypointmu.com>",
-				Description: c.Title,
-				Vendor:      "WaypointMU",
-				Homepage:    meta.Homepage,
-				License:     meta.License,
-				Depends:     depends,
-				Files:       files,
-			}, dest)
-			cleanup()
-			if err != nil {
-				fmt.Fprintf(cfg.Stderr, "lsinst: %s %s: %v\n", c.ID, format, err)
-				return 1
-			}
-			rel, _ := filepath.Rel(*out, res.Path)
-			entries = append(entries, container.NativeEntry{
-				Component: c.ID,
-				Format:    format,
-				Arch:      pkgArch,
-				Name:      name,
-				Version:   version,
-				File:      filepath.ToSlash(rel),
-				Size:      res.Size,
-				SHA256:    res.SHA256,
-				Depends:   depends,
-			})
-			fmt.Fprintf(cfg.Stdout, "%s\n", res.Path)
-		}
-	}
-	body, err := json.MarshalIndent(container.NativeManifest{Packages: entries}, "", "  ")
-	if err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return 1
-	}
-	if err := os.WriteFile(filepath.Join(*out, "manifest.json"), append(body, '\n'), 0o644); err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return 1
-	}
-	fmt.Fprintf(cfg.Stdout, "%s/manifest.json\n", *out)
-	return 0
-}
-
 func stringIn(list []string, want string) bool {
 	for _, s := range list {
 		if s == want {
@@ -695,188 +567,6 @@ func splitList(s string) []string {
 	return out
 }
 
-func nativeName(short, id string) string {
-	switch id {
-	case "lib-tf":
-		return "waypointmu-lib-tf"
-	case "lib-help":
-		return "waypointmu-lib-help"
-	case "lib-cairn":
-		return "waypointmu-lib-cairn"
-	case "lib-object-editor":
-		return "waypointmu-lib-object-editor"
-	case "tui":
-		return "wpmu"
-	case "gui":
-		return "waypointmu-client"
-	}
-	if short != "" {
-		return short + "-" + id
-	}
-	return "waypointmu-" + id
-}
-
-func nativeFileName(name, version, arch, format string) string {
-	version = strings.ReplaceAll(version, "~", "_")
-	switch format {
-	case "deb":
-		return fmt.Sprintf("%s_%s_%s.deb", name, version, arch)
-	case "rpm":
-		return fmt.Sprintf("%s-%s-1.%s.rpm", name, version, rpmArch(arch))
-	case "archlinux":
-		return fmt.Sprintf("%s-%s-1-%s.pkg.tar.zst", name, version, arch)
-	case "apk":
-		return fmt.Sprintf("%s-%s.%s.apk", name, version, arch)
-	}
-	return name + "-" + version + "-" + arch + "." + format
-}
-
-func packageArch(format, arch string) string {
-	if format == "deb" {
-		return arch
-	}
-	return rpmArch(arch)
-}
-
-func rpmArch(arch string) string {
-	switch arch {
-	case "amd64":
-		return "x86_64"
-	case "arm64":
-		return "aarch64"
-	}
-	return arch
-}
-
-func packageFamily(format, target string) string {
-	if target != "" {
-		return strings.SplitN(target, "-", 2)[0]
-	}
-	switch format {
-	case "deb":
-		return "ubuntu"
-	case "rpm":
-		return "fedora"
-	case "archlinux":
-		return "arch"
-	case "apk":
-		return "alpine"
-	}
-	return ""
-}
-
-func nativeDepends(c model.Component, format, family string) []string {
-	var deps []string
-	switch c.ID {
-	case "tui", "gui":
-		deps = append(deps,
-			"waypointmu-lib-tf",
-			"waypointmu-lib-help",
-			"waypointmu-lib-cairn",
-		)
-	}
-	if c.ID == "gui" {
-		if pkgs := c.Requires.Packages[family]; len(pkgs) > 0 {
-			deps = append(deps, pkgs...)
-		}
-	}
-	return deps
-}
-
-func nativeFiles(c model.Component) ([]nativepkg.File, func(), error) {
-	src := c.Source.Path
-	var out []nativepkg.File
-	var temps []string
-	cleanup := func() {
-		for _, p := range temps {
-			_ = os.Remove(p)
-		}
-	}
-	add := func(from, to, typ string) error {
-		path := filepath.Join(src, filepath.FromSlash(from))
-		fi, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		if typ == "" && fi.IsDir() {
-			typ = "tree"
-		}
-		out = append(out, nativepkg.File{Source: path, Destination: to, Type: typ})
-		return nil
-	}
-	addPrefix := func(to string) string {
-		if strings.HasPrefix(to, "/") {
-			return to
-		}
-		return filepath.Join("/usr", to)
-	}
-	if c.Install.Binary != nil {
-		if err := add(c.Install.Binary.From, addPrefix(c.Install.Binary.To), ""); err != nil {
-			return nil, cleanup, err
-		}
-	}
-	for _, f := range c.Install.Files {
-		if err := add(f.From, addPrefix(f.To), ""); err != nil {
-			return nil, cleanup, err
-		}
-	}
-	if c.Install.Desktop != nil {
-		source := filepath.Join(src, filepath.FromSlash(c.Install.Desktop.File))
-		body, err := os.ReadFile(source)
-		if err != nil {
-			return nil, cleanup, err
-		}
-		exec := "/usr/bin/" + filepath.Base(c.Install.Binary.To)
-		tmp, err := os.CreateTemp("", "lsinst-desktop-*")
-		if err != nil {
-			return nil, cleanup, err
-		}
-		if _, err := tmp.WriteString(desktop.ReplaceExec(string(body), exec)); err != nil {
-			tmp.Close()
-			return nil, cleanup, err
-		}
-		if err := tmp.Chmod(0o644); err != nil {
-			tmp.Close()
-			return nil, cleanup, err
-		}
-		if err := tmp.Close(); err != nil {
-			return nil, cleanup, err
-		}
-		temps = append(temps, tmp.Name())
-		out = append(out, nativepkg.File{
-			Source:      tmp.Name(),
-			Destination: "/usr/share/applications/" + filepath.Base(source),
-		})
-		if c.Install.Desktop.Icon != "" {
-			iconName := filepath.Base(c.Install.Desktop.Icon)
-			added := false
-			if c.Install.Icon != nil {
-				for _, size := range c.Install.Icon.Sizes {
-					from := filepath.Join("icons", size+"x"+size+".png")
-					path := filepath.Join(src, from)
-					if _, err := os.Stat(path); err != nil {
-						path = filepath.Join(src, size+"x"+size+".png")
-					}
-					if _, err := os.Stat(path); err != nil {
-						continue
-					}
-					out = append(out, nativepkg.File{
-						Source:      path,
-						Destination: "/usr/share/icons/hicolor/" + size + "x" + size + "/apps/" + iconName,
-					})
-					added = true
-				}
-			}
-			if !added {
-				if err := add(c.Install.Desktop.Icon, "/usr/share/icons/hicolor/256x256/apps/"+iconName, ""); err != nil {
-					return nil, cleanup, err
-				}
-			}
-		}
-	}
-	return out, cleanup, nil
-}
-
 func runBuild(args []string, cfg Config) int {
 	args = reorderArgs(args)
 	fs := newFlags("build", cfg.Stderr)
@@ -884,8 +574,6 @@ func runBuild(args []string, cfg Config) int {
 	fs.StringVar(out, "o", "", "output executable")
 	runtimePath := fs.String("runtime", "", "lsinst runtime binary")
 	guiPath := fs.String("gui", "", "optional lsinst-gui binary")
-	nativeDir := fs.String("native", "", "directory containing native packages and manifest.json")
-	nativeURLBase := fs.String("native-url-base", "", "fetch native packages from this release base instead of embedding them")
 	platform := fs.String("platform", "", "target platform, e.g. linux/amd64")
 	force := fs.Bool("force", false, "overwrite an existing output")
 	script := fs.String("script", "", "installer script (default PACKAGE/installer.lua)")
@@ -910,15 +598,13 @@ func runBuild(args []string, cfg Config) int {
 		rt = exe
 	}
 	res, err := container.Build(container.Options{
-		PackageDir:    fs.Arg(0),
-		Script:        *script,
-		Out:           *out,
-		Runtime:       rt,
-		GUI:           *guiPath,
-		NativeDir:     *nativeDir,
-		NativeURLBase: *nativeURLBase,
-		Platform:      *platform,
-		Force:         *force,
+		PackageDir: fs.Arg(0),
+		Script:     *script,
+		Out:        *out,
+		Runtime:    rt,
+		GUI:        *guiPath,
+		Platform:   *platform,
+		Force:      *force,
 	})
 	if err != nil {
 		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
@@ -929,9 +615,6 @@ func runBuild(args []string, cfg Config) int {
 	fmt.Fprintf(cfg.Stdout, "  %d bytes, %s\n", res.Size, res.Manifest.Platform)
 	if res.Manifest.GUI {
 		fmt.Fprintln(cfg.Stdout, "  gui included")
-	}
-	if len(res.Manifest.Native) > 0 {
-		fmt.Fprintf(cfg.Stdout, "  %d native package(s)\n", len(res.Manifest.Native))
 	}
 	return 0
 }
@@ -980,9 +663,6 @@ func runInspectBundle(args []string, cfg Config) int {
 	fmt.Fprintf(cfg.Stdout, "  gui       %v\n", manifest.GUI)
 	for _, c := range manifest.Components {
 		fmt.Fprintf(cfg.Stdout, "  component %s\t%s\t%s\n", c.ID, c.Version, c.Title)
-	}
-	for _, n := range manifest.Native {
-		fmt.Fprintf(cfg.Stdout, "  native    %s\t%s\t%s\n", n.Format, n.Component, n.File)
 	}
 	fmt.Fprintf(cfg.Stdout, "  %d entries\n", len(entries))
 	for _, e := range entries {

@@ -3,7 +3,7 @@ package layout
 import "testing"
 
 func TestXDGDefaults(t *testing.T) {
-	got, err := Resolve(Inputs{Kind: XDG, App: "wpmu", UserHome: "/home/u"})
+	got, err := Resolve(Inputs{Kind: XDG, App: "myapp", UserHome: "/home/u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -11,12 +11,12 @@ func TestXDGDefaults(t *testing.T) {
 		Kind:   XDG,
 		Prefix: "/home/u/.local",
 		Bin:    "/home/u/.local/bin",
-		Lib:    "/home/u/.local/share/wpmu/lib",
-		Data:   "/home/u/.local/share/wpmu",
-		Config: "/home/u/.config/wpmu",
-		State:  "/home/u/.local/state/wpmu",
-		Cache:  "/home/u/.cache/wpmu",
-		Opt:    "/home/u/.local/opt/wpmu",
+		Lib:    "/home/u/.local/share/myapp/lib",
+		Data:   "/home/u/.local/share/myapp",
+		Config: "/home/u/.config/myapp",
+		State:  "/home/u/.local/state/myapp",
+		Cache:  "/home/u/.cache/myapp",
+		Opt:    "/home/u/.local/opt/myapp",
 	}
 	if got != want {
 		t.Fatalf("got %+v\nwant %+v", got, want)
@@ -48,17 +48,17 @@ func TestXDGEnvOverrides(t *testing.T) {
 func TestHomeBin(t *testing.T) {
 	got, err := Resolve(Inputs{
 		Kind:     HomeBin,
-		App:      "wpmu",
+		App:      "myapp",
 		UserHome: "/home/u",
-		AppHome:  "/home/u/.wpmu",
+		AppHome:  "/home/u/.myapp",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Kind != HomeBin || got.Bin != "/home/u/bin" ||
-		got.Lib != "/home/u/.wpmu/lib" || got.Data != "/home/u/.wpmu" ||
-		got.Config != "/home/u/.wpmu" || got.State != "/home/u/.wpmu" ||
-		got.Cache != "/home/u/.cache/wpmu" || got.Prefix != "/home/u" {
+		got.Lib != "/home/u/.myapp/lib" || got.Data != "/home/u/.myapp" ||
+		got.Config != "/home/u/.myapp" || got.State != "/home/u/.myapp" ||
+		got.Cache != "/home/u/.cache/myapp" || got.Prefix != "/home/u" {
 		t.Fatalf("unexpected layout: %+v", got)
 	}
 }

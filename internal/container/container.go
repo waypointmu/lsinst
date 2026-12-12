@@ -41,24 +41,6 @@ type ManifestComponent struct {
 	Scopes             []string `json:"scopes,omitempty"`
 }
 
-type NativeEntry struct {
-	Component string   `json:"component"`
-	Format    string   `json:"format"`
-	Distro    string   `json:"distro,omitempty"`
-	Arch      string   `json:"arch"`
-	Name      string   `json:"name"`
-	Version   string   `json:"version"`
-	File      string   `json:"file"`
-	URL       string   `json:"url,omitempty"`
-	Size      int64    `json:"size"`
-	SHA256    string   `json:"sha256"`
-	Depends   []string `json:"depends,omitempty"`
-}
-
-type NativeManifest struct {
-	Packages []NativeEntry `json:"packages"`
-}
-
 type Manifest struct {
 	Format     int                 `json:"format"`
 	App        string              `json:"app"`
@@ -67,19 +49,16 @@ type Manifest struct {
 	Platform   string              `json:"platform"`
 	GUI        bool                `json:"gui"`
 	Components []ManifestComponent `json:"components"`
-	Native     []NativeEntry       `json:"native,omitempty"`
 }
 
 type Options struct {
-	PackageDir    string
-	Script        string
-	Out           string
-	Runtime       string
-	GUI           string
-	NativeDir     string
-	NativeURLBase string
-	Platform      string
-	Force         bool
+	PackageDir string
+	Script     string
+	Out        string
+	Runtime    string
+	GUI        string
+	Platform   string
+	Force      bool
 }
 
 type Result struct {
@@ -160,19 +139,6 @@ func Build(opt Options) (*Result, error) {
 			return nil, fmt.Errorf("container: gui is %s but target is %s", guiPlatform, platform)
 		}
 	}
-	nativeDir := ""
-	if opt.NativeDir != "" {
-		nativeDir, err = filepath.Abs(opt.NativeDir)
-		if err != nil {
-			return nil, err
-		}
-		if fi, err := os.Stat(nativeDir); err != nil {
-			return nil, err
-		} else if !fi.IsDir() {
-			return nil, fmt.Errorf("container: native artifacts path is not a directory: %s", nativeDir)
-		}
-	}
-
 	meta := script.Product.Meta
 	manifest := Manifest{
 		Format:   1,
@@ -219,12 +185,11 @@ func Build(opt Options) (*Result, error) {
 	}
 	tarName := tarFile.Name()
 	defer os.Remove(tarName)
-	native, err := writeTar(tarFile, pkg, out, guiAbs, nativeDir, opt.NativeURLBase, manifest)
+	err = writeTar(tarFile, pkg, out, guiAbs, manifest)
 	if err != nil {
 		tarFile.Close()
 		return nil, err
 	}
-	manifest.Native = native
 	if err := tarFile.Close(); err != nil {
 		return nil, err
 	}
@@ -337,14 +302,8 @@ func Build(opt Options) (*Result, error) {
 	return &Result{Path: out, SHA256: outSum, Size: size, Manifest: manifest}, nil
 }
 
-func writeTar(w io.Writer, pkg, out, gui, nativeDir, nativeURLBase string, manifest Manifest) ([]NativeEntry, error) {
+func writeTar(w io.Writer, pkg, out, gui string, manifest Manifest) error {
 	tw := tar.NewWriter(w)
-	skipNative := ""
-	if nativeDir != "" && within(pkg, nativeDir) {
-		if rel, err := filepath.Rel(pkg, nativeDir); err == nil {
-			skipNative = filepath.Clean(rel)
-		}
-	}
 	walkErr := filepath.WalkDir(pkg, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -355,12 +314,6 @@ func writeTar(w io.Writer, pkg, out, gui, nativeDir, nativeURLBase string, manif
 		rel, err := filepath.Rel(pkg, path)
 		if err != nil {
 			return err
-		}
-		if skipNative != "" && (rel == skipNative || strings.HasPrefix(rel, skipNative+string(filepath.Separator))) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
 		}
 		if rel == ".git" || strings.HasPrefix(rel, ".git"+string(filepath.Separator)) {
 			if d.IsDir() {
@@ -386,71 +339,34 @@ func writeTar(w io.Writer, pkg, out, gui, nativeDir, nativeURLBase string, manif
 	})
 	if walkErr != nil {
 		tw.Close()
-		return nil, walkErr
+		return walkErr
 	}
 	if gui != "" {
 		info, err := os.Stat(gui)
 		if err != nil {
 			tw.Close()
-			return nil, err
+			return err
 		}
 		if err := addTarPath(tw, gui, guiRel, info); err != nil {
 			tw.Close()
-			return nil, err
+			return err
 		}
 	}
-	var native []NativeEntry
-	if nativeDir != "" {
-		body, err := os.ReadFile(filepath.Join(nativeDir, "manifest.json"))
-		if err != nil {
-			tw.Close()
-			return nil, fmt.Errorf("container: native manifest: %w", err)
-		}
-		var nm NativeManifest
-		if err := json.Unmarshal(body, &nm); err != nil {
-			tw.Close()
-			return nil, fmt.Errorf("container: native manifest: %w", err)
-		}
-		for _, entry := range nm.Packages {
-			if nativeURLBase != "" {
-				entry.URL = strings.TrimRight(nativeURLBase, "/") + "/" + filepath.ToSlash(entry.File)
-				native = append(native, entry)
-				continue
-			}
-			src := filepath.Join(nativeDir, filepath.FromSlash(entry.File))
-			info, err := os.Stat(src)
-			if err != nil {
-				tw.Close()
-				return nil, err
-			}
-			dest := "__lsinst__/native/" + entry.Format + "/" + filepath.Base(src)
-			if err := addTarPath(tw, src, dest, info); err != nil {
-				tw.Close()
-				return nil, err
-			}
-			entry.File = dest
-			native = append(native, entry)
-		}
-	}
-	manifest.Native = native
 	body, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		tw.Close()
-		return nil, err
+		return err
 	}
 	hdr := &tar.Header{Name: manifestRel, Mode: 0o644, Size: int64(len(body) + 1), ModTime: time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC), Typeflag: tar.TypeReg}
 	if err := tw.WriteHeader(hdr); err != nil {
 		tw.Close()
-		return nil, err
+		return err
 	}
 	if _, err := tw.Write(append(body, '\n')); err != nil {
 		tw.Close()
-		return nil, err
+		return err
 	}
-	if err := tw.Close(); err != nil {
-		return nil, err
-	}
-	return native, nil
+	return tw.Close()
 }
 
 func addTarPath(tw *tar.Writer, path, name string, info fs.FileInfo) error {

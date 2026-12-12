@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -391,13 +390,6 @@ func (e *Engine) Install(ctx context.Context) error {
 		}
 	}
 
-	if product.Scope == record.ScopeGlobal && e.Opt.BundleRoot != "" && e.Opt.Method != record.MethodFiles {
-		handled, err := e.installNative(ctx, product)
-		if handled {
-			return err
-		}
-	}
-
 	tmp, err := os.MkdirTemp("", "lsinst-*")
 	if err != nil {
 		return err
@@ -503,151 +495,6 @@ func unwrapSingleDir(dir string) (string, error) {
 		return filepath.Join(dir, entries[0].Name()), nil
 	}
 	return dir, nil
-}
-
-type nativeManifest struct {
-	Native []nativeEntry `json:"native"`
-}
-
-type nativeEntry struct {
-	Component string `json:"component"`
-	Format    string `json:"format"`
-	File      string `json:"file"`
-	URL       string `json:"url,omitempty"`
-	Name      string `json:"name"`
-	Version   string `json:"version"`
-	SHA256    string `json:"sha256"`
-}
-
-func (e *Engine) installNative(ctx context.Context, product *ProductPlan) (bool, error) {
-	format, method, manager := nativeFormat(e.Env.PackageManager)
-	if format == "" {
-		return false, nil
-	}
-	body, err := os.ReadFile(filepath.Join(e.Opt.BundleRoot, "__lsinst__", "manifest.json"))
-	if err != nil {
-		return false, nil
-	}
-	var m nativeManifest
-	if err := json.Unmarshal(body, &m); err != nil {
-		return true, fmt.Errorf("lifecycle: native manifest: %w", err)
-	}
-	byComponent := map[string]nativeEntry{}
-	for _, n := range m.Native {
-		if n.Format == format {
-			byComponent[n.Component] = n
-		}
-	}
-	downloadDir := ""
-	var files []string
-	for _, plan := range product.Components {
-		n, ok := byComponent[plan.Component]
-		if !ok {
-			return false, nil
-		}
-		path := ""
-		if n.URL != "" {
-			if downloadDir == "" {
-				downloadDir, err = os.MkdirTemp("", "lsinst-native-*")
-				if err != nil {
-					return true, err
-				}
-				defer os.RemoveAll(downloadDir)
-			}
-			path = filepath.Join(downloadDir, filepath.Base(n.File))
-			e.Front.Progress(front.ProgressEvent{Step: "fetching native package " + n.Name})
-			if _, err := e.Fetch.Download(ctx, n.URL, path, n.SHA256); err != nil {
-				return true, err
-			}
-		} else {
-			path = filepath.Join(e.Opt.BundleRoot, filepath.FromSlash(n.File))
-			if _, err := os.Stat(path); err != nil {
-				return true, fmt.Errorf("lifecycle: native package %s: %w", n.File, err)
-			}
-		}
-		files = append(files, path)
-	}
-	e.Front.Progress(front.ProgressEvent{Step: "installing native packages with " + manager})
-	argv := nativeCommand(manager, files)
-	if argv == nil {
-		return false, nil
-	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return true, fmt.Errorf("lifecycle: %s: %w", manager, err)
-	}
-	var components []record.Component
-	for _, plan := range product.Components {
-		components = append(components, record.Component{ID: plan.Component, Version: plan.Version})
-	}
-	managed := manager
-	now := time.Now().UTC()
-	rec := record.Record{
-		Format:       record.FormatV1,
-		App:          product.App,
-		Name:         product.Name,
-		Version:      product.Version,
-		Scope:        product.Scope,
-		Method:       method,
-		ManagedBy:    &managed,
-		UpdatePolicy: record.UpdatePackageManager,
-		Channel:      product.Channel,
-		Prefix:       "/usr",
-		Layout:       layout.FHS,
-		Paths: map[string]string{
-			"bin": "/usr/bin", "lib": "/usr/lib", "data": "/usr/share",
-			"config": "/etc", "state": "/var/lib", "cache": "/var/cache",
-		},
-		Components: components,
-		CreatedAt:  now,
-		UpdatedAt:  now,
-		Generator:  "lsinst",
-	}
-	if err := e.Store.Save(rec); err != nil {
-		return true, err
-	}
-	e.Front.Info("Installed", fmt.Sprintf("%s %s with %s", product.Name, product.Version, manager))
-	return true, nil
-}
-
-func nativeFormat(pm string) (string, record.Method, string) {
-	switch pm {
-	case "apt-get":
-		return "deb", record.MethodDeb, "dpkg"
-	case "dnf":
-		return "rpm", record.MethodRPM, "rpm"
-	case "pacman":
-		return "archlinux", record.MethodPacman, "pacman"
-	case "apk":
-		return "apk", record.MethodAPK, "apk"
-	}
-	return "", "", ""
-}
-
-func nativeCommand(manager string, files []string) []string {
-	if len(files) == 0 {
-		return nil
-	}
-	var argv []string
-	switch manager {
-	case "dpkg":
-		argv = []string{"apt-get", "install", "-y", "--no-install-recommends"}
-	case "rpm":
-		argv = []string{"dnf", "install", "-y"}
-	case "pacman":
-		argv = []string{"pacman", "-U", "--noconfirm"}
-	case "apk":
-		argv = []string{"apk", "add", "--allow-untrusted"}
-	default:
-		return nil
-	}
-	argv = append(argv, files...)
-	if os.Geteuid() != 0 {
-		argv = append([]string{"sudo", "-n"}, argv...)
-	}
-	return argv
 }
 
 func (e *Engine) apply(plan *Plan, stage string) ([]record.FileEntry, []string, []string, error) {
