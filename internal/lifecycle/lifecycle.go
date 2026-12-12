@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -790,6 +791,9 @@ func (e *Engine) removeOldFiles(old record.Record, next record.Record) {
 		if f.Type == record.FileDir {
 			continue
 		}
+		if f.Config && !unchanged(f) {
+			continue
+		}
 		_ = os.Remove(f.Path)
 		removeEmptyParents(filepath.Dir(f.Path), next.Prefix)
 	}
@@ -842,6 +846,7 @@ func (e *Engine) luaContext(mode string, plan *Plan) lua.Context {
 		DryRun:      e.Opt.DryRun,
 		Component:   plan.Component,
 		GUI:         e.Opt.GUI,
+		OS:          runtime.GOOS,
 		Distro:      e.Env.Distro,
 		Arch:        e.Env.Arch,
 		Offline:     e.Opt.Offline,
@@ -937,6 +942,22 @@ func (e *Engine) dest(l layout.Layout, name string) (string, error) {
 		path := filepath.Join(e.Env.UserHome, rest)
 		if !within(e.Env.UserHome, path) {
 			return "", fmt.Errorf("lifecycle: destination escapes the home folder: %s", name)
+		}
+		return path, nil
+	}
+	// $root/<path> is a place outside the install's own folders, such as /etc: for a system-wide
+	// install only, where the installer runs as root
+	if rest, ok := strings.CutPrefix(name, "$root/"); ok {
+		if e.Opt.Scope == record.ScopeUser {
+			return "", fmt.Errorf("lifecycle: $root is only for a global install: %s", name)
+		}
+		base := e.Opt.Root
+		if base == "" {
+			base = "/"
+		}
+		path := filepath.Join(base, rest)
+		if !within(base, path) {
+			return "", fmt.Errorf("lifecycle: destination escapes the root: %s", name)
 		}
 		return path, nil
 	}
@@ -1413,6 +1434,10 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 		if file.Type == record.FileDir {
 			continue
 		}
+		if file.Config && !unchanged(file) {
+			f.Message(front.LevelInfo, file.Path+" was changed, so it is left in place")
+			continue
+		}
 		if err := os.Remove(file.Path); err != nil && !os.IsNotExist(err) {
 			f.Message(front.LevelWarn, fmt.Sprintf("remove %s: %v", file.Path, err))
 		}
@@ -1577,20 +1602,55 @@ func gioTrust(path string) error {
 	return nil
 }
 
-func (e *Engine) InstallFile(from, to, mode string) error {
+func (e *Engine) InstallFile(spec lua.FileSpec) error {
 	if e.activeLayout.Prefix == "" {
 		return errors.New("lifecycle: install_file is only available during install")
 	}
-	dst, err := e.dest(e.activeLayout, to)
+	dst, err := e.dest(e.activeLayout, spec.To)
 	if err != nil {
 		return err
 	}
-	entry, err := e.copyFileRecord(from, dst, mode)
+	// a file the person may edit is not overwritten: what they changed stays, and an install of the
+	// same thing again leaves it be
+	if spec.Config {
+		if _, err := os.Lstat(dst); err == nil {
+			e.Front.Message(front.LevelInfo, dst+" already exists; left as it is")
+			return nil
+		}
+	}
+	var entry record.FileEntry
+	if spec.From != "" {
+		entry, err = e.copyFileRecord(spec.From, dst, spec.Mode)
+	} else {
+		perm := os.FileMode(0o644)
+		if spec.Mode != "" {
+			n, perr := strconv.ParseUint(spec.Mode, 8, 32)
+			if perr != nil {
+				return fmt.Errorf("lifecycle: invalid mode %q", spec.Mode)
+			}
+			perm = os.FileMode(n)
+		}
+		entry, err = writeFileRecord(dst, spec.Content, perm)
+	}
 	if err != nil {
 		return err
 	}
+	entry.Config = spec.Config
 	e.extra = append(e.extra, entry)
 	return nil
+}
+
+// unchanged reports whether the file at path still has the recorded content.
+func unchanged(f record.FileEntry) bool {
+	if f.SHA256 == "" {
+		return true
+	}
+	data, err := os.ReadFile(f.Path)
+	if err != nil {
+		return true
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]) == f.SHA256
 }
 
 func name(p *Plan) string {

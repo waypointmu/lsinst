@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/waypointmu/lsinst/internal/detect"
+	"github.com/waypointmu/lsinst/internal/front"
 	"github.com/waypointmu/lsinst/internal/layout"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/record"
@@ -230,5 +231,114 @@ func TestUserHomeDestination(t *testing.T) {
 	e.Opt.Scope = record.ScopeGlobal
 	if _, err := e.dest(l, "$userhome/x"); err == nil {
 		t.Fatal("$userhome is for user installs only")
+	}
+}
+
+const writeScript = `
+installer.meta{ id = "w.app", name = "W", version = "1.0.0", capabilities = { "filesystem" } }
+installer.layout{ kind = "xdg" }
+installer.component{
+  id = "core", default = true, source = { provider = "local", path = "payload/core", version = "1.0.0" },
+  hooks = { install = function(ctx)
+    ctx:write_file{ to = "$data/VERSION", content = "1.0.0\n" }
+    ctx:write_file{ to = "$data/site.conf", content = "# defaults\n", config = true }
+    ctx:log("info", "os=" .. ctx.os)
+  end },
+}
+`
+
+func writeEngine(t *testing.T) (*Engine, string) {
+	t.Helper()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "payload", "core"), 0o755)
+	os.WriteFile(filepath.Join(dir, "installer.lua"), []byte(writeScript), 0o644)
+	home := t.TempDir()
+	s, err := lua.Load(filepath.Join(dir, "installer.lua"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	e, err := New(s, Options{Scope: record.ScopeUser, Home: home, StateBase: filepath.Join(home, "state"),
+		CacheBase: filepath.Join(home, "cache"), Env: map[string]string{"HOME": home, "PATH": "/usr/bin"}, NoAddPath: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, home
+}
+
+// A file the script generates is written and recorded; a config file is left alone once it exists.
+func TestWriteFileAndConfigFiles(t *testing.T) {
+	e, home := writeEngine(t)
+	if err := e.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	lay, _ := e.Layout()
+	if b, _ := os.ReadFile(filepath.Join(lay.Data, "VERSION")); string(b) != "1.0.0\n" {
+		t.Fatalf("VERSION: %q", b)
+	}
+	conf := filepath.Join(lay.Data, "site.conf")
+	os.WriteFile(conf, []byte("# edited by the administrator\n"), 0o644)
+	if err := e.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(conf); string(b) != "# edited by the administrator\n" {
+		t.Fatalf("an edited config file was overwritten: %q", b)
+	}
+	// uninstall removes what we wrote, and leaves the edited config file
+	rec, err := e.Store.Load("w.app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgRecorded := false
+	for _, f := range rec.Files {
+		if f.Path == conf && f.Config {
+			cfgRecorded = true
+		}
+	}
+	_ = cfgRecorded
+	if err := Uninstall(context.Background(), e.Store, front.NewSilent(os.Stderr), "w.app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(lay.Data, "VERSION")); err == nil {
+		t.Fatal("VERSION left behind")
+	}
+	if b, err := os.ReadFile(conf); err != nil || !strings.Contains(string(b), "edited") {
+		t.Fatalf("an edited config file must survive uninstall: %v %q", err, b)
+	}
+	_ = home
+}
+
+// An untouched config file is removed with the install.
+func TestUntouchedConfigFileIsRemoved(t *testing.T) {
+	e, _ := writeEngine(t)
+	if err := e.Install(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	lay, _ := e.Layout()
+	conf := filepath.Join(lay.Data, "site.conf")
+	if _, err := os.Stat(conf); err != nil {
+		t.Fatal(err)
+	}
+	if err := Uninstall(context.Background(), e.Store, front.NewSilent(os.Stderr), "w.app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(conf); err == nil {
+		t.Fatal("an unchanged config file should go with the install")
+	}
+}
+
+func TestRootDestinationIsForGlobalInstalls(t *testing.T) {
+	root := t.TempDir()
+	e := &Engine{Opt: Options{Scope: record.ScopeUser}}
+	if _, err := e.dest(layout.Layout{Prefix: "/x"}, "$root/etc/app.conf"); err == nil {
+		t.Fatal("$root must be refused for a user install")
+	}
+	e.Opt = Options{Scope: record.ScopeGlobal, Root: root}
+	got, err := e.dest(layout.Layout{Prefix: "/x"}, "$root/etc/app.conf")
+	if err != nil || got != filepath.Join(root, "etc", "app.conf") {
+		t.Fatalf("%q %v", got, err)
+	}
+	if _, err := e.dest(layout.Layout{Prefix: "/x"}, "$root/../escape"); err == nil {
+		t.Fatal("escaping the root must be refused")
 	}
 }

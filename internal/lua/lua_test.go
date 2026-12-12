@@ -29,7 +29,7 @@ func (h *fakeHost) Download(ctx context.Context, spec DownloadSpec) (string, err
 	return spec.Dest, nil
 }
 
-func (h *fakeHost) InstallFile(from, to, mode string) error { return nil }
+func (h *fakeHost) InstallFile(spec FileSpec) error { return nil }
 
 func (h *fakeHost) Shortcut(spec ShortcutSpec) (string, error) { return "", nil }
 

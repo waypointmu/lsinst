@@ -139,6 +139,9 @@ type FileEntry struct {
 	SHA256 string   `json:"sha256,omitempty"`
 	Mode   string   `json:"mode,omitempty"`
 	Size   int64    `json:"size,omitempty"`
+	// Config marks a file the person may edit (an administrator's startup file, say): an install does
+	// not overwrite one that is there, and removing the install leaves it when it was changed.
+	Config bool `json:"config,omitempty"`
 }
 
 type PathEntry struct {

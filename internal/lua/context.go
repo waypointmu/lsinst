@@ -30,6 +30,7 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 	t.RawSetString("dry_run", glua.LBool(c.DryRun))
 	t.RawSetString("component", glua.LString(c.Component))
 	t.RawSetString("gui", glua.LBool(c.GUI))
+	t.RawSetString("os", glua.LString(c.OS))
 	t.RawSetString("distro", glua.LString(c.Distro))
 	t.RawSetString("arch", glua.LString(c.Arch))
 	t.RawSetString("offline", glua.LBool(c.Offline))
@@ -69,6 +70,7 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 	t.RawSetString("run_json", L.NewFunction(s.luaRunJSON))
 	t.RawSetString("shortcut", L.NewFunction(s.luaShortcut))
 	t.RawSetString("install_file", L.NewFunction(s.luaInstallFile))
+	t.RawSetString("write_file", L.NewFunction(s.luaWriteFile))
 	return t
 }
 

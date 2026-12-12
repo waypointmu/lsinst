@@ -46,8 +46,19 @@ type Host interface {
 	Record() (*record.Record, error)
 	InstallFiles(ctx context.Context, actions []model.FileAction) error
 	Shortcut(spec ShortcutSpec) (string, error)
-	// InstallFile copies an absolute source path to a path relative to the install prefix and records it.
-	InstallFile(from, to, mode string) error
+	// InstallFile puts one file in place and records it: copied from an absolute source path, or
+	// written from content.
+	InstallFile(spec FileSpec) error
+}
+
+// FileSpec is one file for Host.InstallFile. To is relative to the install prefix, or starts with
+// $bin, $lib, $data, $config, $userhome/ or $root/ (see the engine's destinations).
+type FileSpec struct {
+	From    string // an absolute source path, or "" to write Content
+	Content []byte
+	To      string
+	Mode    string
+	Config  bool
 }
 
 type Context struct {
@@ -65,6 +76,7 @@ type Context struct {
 	DryRun      bool
 	Component   string
 	GUI         bool
+	OS          string
 	Distro      string
 	Arch        string
 	Offline     bool

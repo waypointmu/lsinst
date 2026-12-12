@@ -368,7 +368,18 @@ launch command or a shortcut are replaced from the installed layout.
 ```lua
 ctx:shortcut{ name = "MyApp", exec = "$bin/myapp", icon = "myapp", categories = "Utility;", where = "desktop" }  -- or "menu"
 ctx:install_file{ from = "/abs/path/file", to = "share/myapp/file", mode = "0644" }                              -- recorded for uninstall
+ctx:write_file{ to = "$lib/VERSION", content = "1.2.0\n" }                                                        -- a file the script makes
+ctx:write_file{ to = "$root/etc/myapp/site.conf", content = "# defaults\n", config = true }                       -- one the administrator edits
 ```
+
+Destinations (`to`): a plain name is under the install prefix. `$bin`, `$lib`, `$data` and `$config` are those
+folders of the layout, wherever it puts them. `$userhome/...` is the user's home folder (user installs only);
+`$root/...` is the filesystem root, such as `/etc` (global installs only, where the installer runs as root).
+Nothing may leave the folder it starts in.
+
+`config = true` marks a file people edit, like dpkg's conffiles: it is not overwritten when it already exists,
+and uninstalling removes it only if it is still what the installer wrote. `ctx.os` is the operating system
+(`linux`), so one script can choose per platform.
 
 ## Pages
 

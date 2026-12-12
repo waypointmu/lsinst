@@ -437,9 +437,32 @@ func (s *Script) luaInstallFile(L *glua.LState) int {
 	t := L.CheckTable(2)
 	from, to := stringField(t, "from"), stringField(t, "to")
 	if !filepath.IsAbs(from) || to == "" {
-		return luaError(L, fmt.Errorf("installer: install_file needs an absolute from and a to relative to the install prefix"))
+		return luaError(L, fmt.Errorf("installer: install_file needs an absolute from and a to (see the destinations in SCRIPTING)"))
 	}
-	if err := s.host.InstallFile(from, to, stringField(t, "mode")); err != nil {
+	spec := FileSpec{From: from, To: to, Mode: stringField(t, "mode"), Config: boolField(t, "config")}
+	if err := s.host.InstallFile(spec); err != nil {
+		return luaError(L, err)
+	}
+	L.Push(glua.LTrue)
+	return 1
+}
+
+// luaWriteFile is ctx:write_file{ to, content, mode, config }: a file whose content the script makes.
+func (s *Script) luaWriteFile(L *glua.LState) int {
+	if err := s.requireCap("filesystem"); err != nil {
+		return luaError(L, err)
+	}
+	if s.host == nil {
+		return luaError(L, errNoHost)
+	}
+	t := L.CheckTable(2)
+	to := stringField(t, "to")
+	content, ok := t.RawGetString("content").(glua.LString)
+	if to == "" || !ok {
+		return luaError(L, fmt.Errorf("installer: write_file needs to and content"))
+	}
+	spec := FileSpec{Content: []byte(content), To: to, Mode: stringField(t, "mode"), Config: boolField(t, "config")}
+	if err := s.host.InstallFile(spec); err != nil {
 		return luaError(L, err)
 	}
 	L.Push(glua.LTrue)
