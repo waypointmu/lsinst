@@ -149,15 +149,57 @@ func (t *Tree) Note(c ComponentInfo) string {
 	case c.Group:
 		return ""
 	case len(t.Current.Locked[c.ID]) > 0:
-		return "needed by " + strings.Join(t.Current.Locked[c.ID], ", ")
+		return "needed by " + t.Titles(t.Current.Locked[c.ID])
 	case c.Required && t.Installed()[c.ID]:
 		return "required"
 	}
 	return ""
 }
 
-// Toggle flips the row at index i, refusing (with Status set) when it is not
-// available, still needed by something else, or would conflict.
+// Titles joins the titles of the given component ids.
+func (t *Tree) Titles(ids []string) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = t.title(id)
+	}
+	return strings.Join(out, ", ")
+}
+
+// dependents is everything in the install that needs id, directly or not, or the
+// reason it cannot be removed (a required component needs it).
+func (t *Tree) dependents(id string) (map[string]bool, string) {
+	out := map[string]bool{}
+	var walk func(string) string
+	walk = func(x string) string {
+		for _, by := range t.Current.Needed[x] {
+			if out[by] {
+				continue
+			}
+			if c, ok := t.info(by); ok && c.Required {
+				return t.title(x) + " is needed by " + c.Title + ", which is required"
+			}
+			out[by] = true
+			if why := walk(by); why != "" {
+				return why
+			}
+		}
+		return ""
+	}
+	return out, walk(id)
+}
+
+func (t *Tree) info(id string) (ComponentInfo, bool) {
+	for _, c := range t.D.Components {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return ComponentInfo{}, false
+}
+
+// Toggle flips the row at index i. Ticking pulls in what the row needs. Unticking
+// also unticks whatever needs it (and says so in Status), unless a required
+// component does. It refuses when the row is unavailable or would conflict.
 func (t *Tree) Toggle(i int) {
 	if i < 0 || i >= len(t.Rows) {
 		return
@@ -185,15 +227,25 @@ func (t *Tree) Toggle(i int) {
 	for k, v := range t.Chosen {
 		old[k] = v
 	}
+	removed := map[string]bool{}
 	for _, id := range leaves {
-		if allOn {
-			if by := t.Current.Needed[id]; len(by) > 0 {
-				t.Status = t.title(id) + " is needed by " + strings.Join(by, ", ")
-				continue
-			}
-			delete(t.Chosen, id)
-		} else {
+		if !allOn {
 			t.Chosen[id] = true
+			continue
+		}
+		if ci, ok := t.info(id); ok && ci.Required {
+			t.Status = ci.Title + " is required"
+			continue
+		}
+		deps, why := t.dependents(id)
+		if why != "" {
+			t.Status = why
+			continue
+		}
+		delete(t.Chosen, id)
+		for d := range deps {
+			delete(t.Chosen, d)
+			removed[d] = true
 		}
 	}
 	t.Rebuild()
@@ -201,6 +253,17 @@ func (t *Tree) Toggle(i int) {
 		t.Status = t.Current.Error
 		t.Chosen = old
 		t.Rebuild()
+		return
+	}
+	var also []string
+	for d := range removed {
+		if !t.Installed()[d] {
+			also = append(also, d)
+		}
+	}
+	sort.Strings(also)
+	if len(also) > 0 {
+		t.Status = "Also removed " + t.Titles(also) + ", which needs " + c.Title + "."
 	}
 }
 

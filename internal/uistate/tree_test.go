@@ -66,27 +66,53 @@ func TestStartsFromDefaultsWithLockedLibrary(t *testing.T) {
 	}
 }
 
-func TestToggleChecksAndRefusesWhatIsNeeded(t *testing.T) {
+func TestUntickingADependencyAlsoUnticksItsDependents(t *testing.T) {
 	tr := fixture(t)
 	tr.Toggle(rowOf(tr, "editor"))
 	if !tr.Installed()["editor"] {
 		t.Fatal("editor not ticked")
 	}
 	tr.Toggle(rowOf(tr, "gui"))
-	if !tr.Installed()["gui"] || !strings.Contains(tr.Status, "needed by editor") {
-		t.Fatalf("gui must stay while editor needs it: %q", tr.Status)
+	if tr.Installed()["gui"] || tr.Installed()["editor"] {
+		t.Fatalf("gui and the editor that needs it should both go: %v", tr.Installed())
 	}
-	tr.Toggle(rowOf(tr, "editor"))
-	tr.Toggle(rowOf(tr, "gui"))
-	if tr.Installed()["gui"] {
-		t.Fatal("gui should now untick")
+	if !strings.Contains(tr.Status, "Also removed Editor") || strings.Contains(tr.Status, "lib-") {
+		t.Fatalf("status should name the editor by title: %q", tr.Status)
+	}
+	if !tr.Installed()["tui"] {
+		t.Fatal("unrelated components must stay")
+	}
+}
+
+func TestCannotUntickWhatARequiredComponentNeeds(t *testing.T) {
+	comps := []ComponentInfo{
+		{ID: "base", Title: "Base"},
+		{ID: "core", Title: "Core", Required: true, Depends: []string{"base"}},
+	}
+	rt, _ := resolve.New([]resolve.Node{{ID: "base"}, {ID: "core", Required: true, Depends: []string{"base"}}})
+	tr := NewTree(Description{Components: comps, Defaults: []string{"core"}}, nil, func(w []string) (Preview, error) {
+		res, err := rt.Resolve(w)
+		p := Preview{Order: res.Order, Locked: map[string][]string{}, Needed: res.Needed}
+		for id := range res.Needed {
+			if res.Locked(id) {
+				p.Locked[id] = res.Needed[id]
+			}
+		}
+		if err != nil {
+			p.Error = err.Error()
+		}
+		return p, nil
+	})
+	tr.Toggle(rowOf(tr, "base"))
+	if !tr.Installed()["base"] || !strings.Contains(tr.Status, "required") {
+		t.Fatalf("base must stay: %q", tr.Status)
 	}
 }
 
 func TestRequiredCannotBeRemoved(t *testing.T) {
 	tr := fixture(t)
 	tr.Toggle(rowOf(tr, "tf"))
-	if !tr.Installed()["tf"] {
+	if !tr.Installed()["tf"] || tr.Status != "TF is required" {
 		t.Fatal("a required component was removed")
 	}
 }

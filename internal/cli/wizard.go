@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/lifecycle"
+	"github.com/waypointmu/lsinst/internal/uistate"
 	"github.com/waypointmu/lsinst/internal/wizard"
 )
 
@@ -119,148 +120,54 @@ func plainWizard(sess *wizard.Session, a wizard.Answers, cfg Config) (wizard.Ans
 }
 
 func chooseComponents(in *bufio.Reader, out io.Writer, sess *wizard.Session, d lifecycle.Description, a wizard.Answers, chosen map[string]bool) error {
-	type row struct {
-		c      lifecycle.ComponentInfo
-		indent int
-	}
-	var rows []row
-	var walk func(parent string, depth int)
-	walk = func(parent string, depth int) {
-		for _, c := range d.Components {
-			if c.Parent == parent {
-				rows = append(rows, row{c, depth})
-				walk(c.ID, depth+1)
-			}
-		}
-	}
-	walk("", 0)
+	tree := uistate.NewTree(d, keys(chosen), func(want []string) (uistate.Preview, error) {
+		return sess.Preview(a, want)
+	})
 	for {
-		want := keys(chosen)
-		p, _ := sess.Preview(a, want)
-		in2 := map[string]bool{}
-		for _, id := range p.Order {
-			in2[id] = true
-		}
 		fmt.Fprintln(out, "\nComponents:")
-		for i, r := range rows {
-			mark := " "
+		for i, r := range tree.Rows {
+			mark := [3]string{" ", "-", "x"}[tree.State(r.Info)]
 			note := ""
-			switch {
-			case r.c.Unavailable != "":
-				note = "  (" + r.c.Unavailable + ")"
-			case r.c.Group:
-				on, total := 0, 0
-				for _, other := range rows {
-					if other.c.Parent == r.c.ID && !other.c.Group && other.c.Unavailable == "" {
-						total++
-						if in2[other.c.ID] {
-							on++
-						}
-					}
-				}
-				if total > 0 && on == total {
-					mark = "x"
-				} else if on > 0 {
-					mark = "-"
-				}
-			case in2[r.c.ID]:
-				mark = "x"
-				if by := p.Locked[r.c.ID]; len(by) > 0 {
-					note = "  (needed by " + strings.Join(by, ", ") + ")"
-				} else if r.c.Required {
-					note = "  (required)"
-				}
+			if n := tree.Note(r.Info); n != "" {
+				note = "  (" + n + ")"
 			}
-			fmt.Fprintf(out, "  %2d. [%s] %s%s%s\n", i+1, mark, strings.Repeat("    ", r.indent), r.c.Title, note)
+			fmt.Fprintf(out, "  %2d. [%s] %s%s%s\n", i+1, mark, strings.Repeat("    ", r.Indent), r.Info.Title, note)
 		}
-		if p.Error != "" {
-			fmt.Fprintf(out, "  ! %s\n", p.Error)
+		if tree.Status != "" {
+			fmt.Fprintf(out, "  ! %s\n", tree.Status)
+		} else if tree.Current.Error != "" {
+			fmt.Fprintf(out, "  ! %s\n", tree.Current.Error)
 		}
 		ans := strings.ToLower(ask(in, out, "Toggle by number, (a)ll, (n)one, (d)efaults; Enter to continue", ""))
 		switch ans {
 		case "":
-			if p.Error != "" {
+			if ok, _ := tree.Ready(); !ok {
 				continue
 			}
 			for id := range chosen {
 				delete(chosen, id)
 			}
-			for _, id := range p.Chosen {
+			for _, id := range tree.Current.Chosen {
 				chosen[id] = true
 			}
 			return nil
 		case "a":
-			for _, r := range rows {
-				if !r.c.Group && r.c.Unavailable == "" {
-					chosen[r.c.ID] = true
-				}
-			}
+			tree.SetAll(true)
 		case "n":
-			for id := range chosen {
-				delete(chosen, id)
-			}
+			tree.SetAll(false)
 		case "d":
-			for id := range chosen {
-				delete(chosen, id)
-			}
-			for _, id := range d.Defaults {
-				chosen[id] = true
-			}
+			tree.SetDefaults()
 		default:
 			for _, f := range strings.FieldsFunc(ans, func(r rune) bool { return r == ',' || r == ' ' }) {
 				n, err := strconv.Atoi(f)
-				if err != nil || n < 1 || n > len(rows) {
+				if err != nil || n < 1 || n > len(tree.Rows) {
 					fmt.Fprintf(out, "  ! %q is not a component number\n", f)
 					continue
 				}
-				toggle(sess, a, d, rows[n-1].c, chosen, in2, p, out)
+				tree.Toggle(n - 1)
 			}
 		}
 	}
-}
-
-func toggle(sess *wizard.Session, a wizard.Answers, d lifecycle.Description, c lifecycle.ComponentInfo, chosen, installed map[string]bool, p wizard.Preview, out io.Writer) {
-	if c.Unavailable != "" {
-		fmt.Fprintf(out, "  ! %s is not available: %s\n", c.Title, c.Unavailable)
-		return
-	}
-	var leaves []string
-	if c.Group {
-		for _, o := range d.Components {
-			if o.Parent == c.ID && !o.Group && o.Unavailable == "" {
-				leaves = append(leaves, o.ID)
-			}
-		}
-	} else {
-		leaves = []string{c.ID}
-	}
-	allOn := len(leaves) > 0
-	for _, id := range leaves {
-		if !installed[id] {
-			allOn = false
-		}
-	}
-	for _, id := range leaves {
-		if allOn {
-			if len(p.Needed[id]) > 0 {
-				fmt.Fprintf(out, "  ! %s is needed by %s\n", id, strings.Join(p.Needed[id], ", "))
-				continue
-			}
-			delete(chosen, id)
-		} else {
-			chosen[id] = true
-		}
-	}
-}
-
-func keys(m map[string]bool) []string {
-	var out []string
-	for k, v := range m {
-		if v {
-			out = append(out, k)
-		}
-	}
-	return out
 }
 
 func firstNonEmpty(lists ...[]string) []string {
@@ -337,4 +244,14 @@ func installViaRunner(cfg Config, r wizard.Runner, a wizard.Answers) int {
 		return 1
 	}
 	return 0
+}
+
+func keys(m map[string]bool) []string {
+	var out []string
+	for k, v := range m {
+		if v {
+			out = append(out, k)
+		}
+	}
+	return out
 }

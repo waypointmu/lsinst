@@ -108,10 +108,10 @@ func TestComponentsTreeAndDependencies(t *testing.T) {
 	if !m.tree.Installed()["editor"] || !m.tree.Installed()["gui"] {
 		t.Fatalf("editor not selected: %v", m.tree.Installed())
 	}
-	// the GUI cannot now be unticked, the editor needs it
+	// unticking the GUI also unticks the editor that needs it, and says so
 	press(m, "up", "up", "up", "up", "space")
-	if !m.tree.Installed()["gui"] || !strings.Contains(m.status, "needed by") {
-		t.Fatalf("gui was unticked though editor needs it (status %q)", m.status)
+	if m.tree.Installed()["gui"] || m.tree.Installed()["editor"] || !strings.Contains(m.status, "Also removed Object Editor") {
+		t.Fatalf("gui and editor should both be off (status %q)", m.status)
 	}
 }
 
