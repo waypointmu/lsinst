@@ -12,6 +12,8 @@ type Meta struct {
 	Summary      string
 	Capabilities map[string]bool
 	Platforms    []string
+	// Source is the default for where components come from: auto, bundled, or fetch.
+	Source string
 }
 
 type Layout struct {
@@ -154,9 +156,11 @@ type UI struct {
 }
 
 type Launch struct {
-	Label   string
-	Argv    []string
-	Default bool
+	Label string
+	Argv  []string
+	// Component limits the offer to installs that include it.
+	Component string
+	Default   bool
 }
 
 type Tool struct {

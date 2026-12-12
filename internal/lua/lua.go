@@ -46,6 +46,8 @@ type Host interface {
 	Record() (*record.Record, error)
 	InstallFiles(ctx context.Context, actions []model.FileAction) error
 	Shortcut(spec ShortcutSpec) (string, error)
+	// InstallFile copies an absolute source path to a path relative to the install prefix and records it.
+	InstallFile(from, to, mode string) error
 }
 
 type Context struct {

@@ -48,9 +48,10 @@ type UIInfo struct {
 }
 
 type LaunchInfo struct {
-	Label   string   `json:"label"`
-	Argv    []string `json:"argv"`
-	Default bool     `json:"default"`
+	Label     string   `json:"label"`
+	Argv      []string `json:"argv"`
+	Component string   `json:"component,omitempty"`
+	Default   bool     `json:"default"`
 }
 
 type Description struct {

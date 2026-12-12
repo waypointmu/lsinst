@@ -291,6 +291,9 @@ func (e *Engine) resolveComponent(ctx context.Context, c model.Component, lay la
 		return e.fetchPlan(ctx, c, lay, scope, method, channel)
 	}
 	mode := e.Opt.SourceMode
+	if (mode == "" || mode == "auto") && e.Script.Product.Meta.Source != "" {
+		mode = e.Script.Product.Meta.Source
+	}
 	if mode == "" || mode == "auto" {
 		mode = "auto"
 		if e.Opt.Offline {
@@ -1521,4 +1524,20 @@ func userDesktopDir(home string) string {
 
 func gioTrust(path string) error {
 	return exec.Command("gio", "set", path, "metadata::trusted", "true").Run()
+}
+
+func (e *Engine) InstallFile(from, to, mode string) error {
+	if e.activeLayout.Prefix == "" {
+		return errors.New("lifecycle: install_file is only available during install")
+	}
+	dst, err := destPath(e.activeLayout, to)
+	if err != nil {
+		return err
+	}
+	entry, err := e.copyFileRecord(from, dst, mode)
+	if err != nil {
+		return err
+	}
+	e.extra = append(e.extra, entry)
+	return nil
 }

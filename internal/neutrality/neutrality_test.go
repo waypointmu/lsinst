@@ -17,7 +17,7 @@ var modulePath = regexp.MustCompile(`github\.com/waypointmu/[a-z-]+`)
 
 func TestFrameworkIsProductNeutral(t *testing.T) {
 	root := filepath.Join("..", "..")
-	for _, dir := range []string{"internal", "cmd"} {
+	for _, dir := range []string{"internal", "cmd", "gui"} {
 		base := filepath.Join(root, dir)
 		if _, err := os.Stat(base); err != nil {
 			continue

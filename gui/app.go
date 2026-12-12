@@ -1,0 +1,408 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+
+	"github.com/pwiecz/go-fltk"
+
+	"github.com/waypointmu/lsinst/internal/front"
+	"github.com/waypointmu/lsinst/internal/uistate"
+)
+
+var stepNames = map[string]string{
+	"welcome": "Welcome", "license": "License Agreement", "components": "Select Components",
+	"location": "Installation Folder", "options": "Options", "review": "Ready to Install",
+	"progress": "Installing", "finish": "Finished",
+}
+
+var pageTitles = map[string][2]string{
+	"license":    {"License Agreement", "Please read and accept the terms to continue."},
+	"components": {"Select Components", "Choose what to install. Required items are added for you."},
+	"location":   {"Installation Folder", "Who is this for, and where should it go?"},
+	"options":    {"Options", "A few more choices."},
+	"review":     {"Ready to Install", "Check these details. Nothing changes until you press Install."},
+	"progress":   {"Installing", "Please wait while the files are put in place."},
+}
+
+type app struct {
+	c   *client
+	d   uistate.Description
+	a   uistate.Answers
+	p   palette
+	win *fltk.Window
+
+	pages  []string
+	page   int
+	groups map[string]*fltk.Group
+
+	side, head         *fltk.Box
+	back, next, cancel *button
+	logo               *fltk.PngImage
+
+	tree     *uistate.Tree
+	treeV    *treeView
+	detail   *fltk.Box
+	treeMsg  *fltk.Box
+	cardMe   *card
+	cardAll  *card
+	prefix   *fltk.Input
+	pathTog  *toggle
+	optInput map[string]*fltk.Input
+	optTogs  map[string][]*toggle
+	review   *fltk.Box
+	license  *toggle
+	accepted bool
+
+	bar      *bar
+	step     *fltk.Box
+	logBuf   *fltk.TextBuffer
+	logView  *fltk.TextDisplay
+	running  *install
+	stepText string
+	failed   string
+	finished bool
+	launch   bool
+	launchT  *toggle
+	finBox   *fltk.Box
+	stepCur  int
+	stepTot  int
+}
+
+func (a *app) answers() uistate.Answers {
+	ans := a.a
+	if a.tree != nil {
+		ans.Components = a.tree.Wanted()
+	}
+	if a.prefix != nil {
+		if v := strings.TrimSpace(a.prefix.Value()); v != a.d.Prefix {
+			ans.Prefix = v
+		}
+	}
+	return ans
+}
+
+func (a *app) pageName() string { return a.pages[a.page] }
+
+func (a *app) build() {
+	a.p.install()
+	a.win = fltk.NewWindow(winW, winH, a.d.UI.Title)
+	if a.d.UI.Title == "" {
+		a.win.SetLabel(a.d.Name + " Setup")
+	}
+	a.win.SetXClass(strings.ReplaceAll(a.d.Name, " ", "") + "Setup")
+	a.win.SetSizeRange(winW, winH, winW, winH, 0, 0, false)
+
+	fill := fltk.NewBox(fltk.FLAT_BOX, 0, 0, winW, winH)
+	fill.SetColor(a.p.bg)
+
+	a.side = canvas(0, 0, sideW, winH, a.drawSide)
+	a.head = canvas(sideW, 0, winW-sideW, headerH, a.drawHead)
+	canvas(sideW, winH-footerH, winW-sideW, footerH, func(x, y, w, h int) {
+		fltkFill(x, y, w, h, a.p.bg)
+		fltkFill(x+30, y, w-60, 1, a.p.border)
+	})
+
+	a.groups = map[string]*fltk.Group{}
+	for _, name := range a.pages {
+		g := fltk.NewGroup(contentX, contentY, contentW, contentH)
+		a.buildPage(name, g)
+		g.End()
+		g.Hide()
+		a.groups[name] = g
+	}
+
+	bw, bh := 112, 38
+	by := winH - footerH + 20
+	a.cancel = newButton(a.p, winW-40-bw, by, bw, bh, "Cancel", false, a.onCancel)
+	a.next = newButton(a.p, winW-40-bw*2-12, by, bw, bh, "Next", true, a.onNext)
+	a.back = newButton(a.p, winW-40-bw*3-24, by, bw, bh, "Back", false, a.onBack)
+	a.win.End()
+	a.win.SetCallback(a.onCancel)
+	a.go_(0)
+}
+
+func fltkFill(x, y, w, h int, c fltk.Color) { fill_(x, y, w, h, c) }
+
+func fill_(x, y, w, h int, c fltk.Color) { fltk.DrawRectfWithColor(x, y, w, h, c) }
+
+func (a *app) drawSide(x, y, w, h int) {
+	fill_(x, y, w, h, a.p.sidebar)
+	fill_(x+w-1, y, 1, h, a.p.border)
+	ty := 34
+	if a.logo != nil {
+		a.logo.Draw(x+26, y+26, 56, 56)
+		text(a.d.Name, x+96, y+30, w-110, 28, fltk.HELVETICA_BOLD, 17, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		text("Setup", x+96, y+54, w-110, 22, fltk.HELVETICA, 14, a.p.accent, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		ty = 110
+	} else {
+		text(a.d.Name, x+26, y+30, w-40, 30, fltk.HELVETICA_BOLD, 20, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		text("Setup", x+26, y+58, w-40, 22, fltk.HELVETICA, 14, a.p.accent, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		ty = 110
+	}
+	fill_(x+26, y+ty-8, w-52, 1, a.p.border)
+	sy := y + ty + 14
+	for i, name := range a.pages {
+		label := stepNames[name]
+		rowY := sy + i*40
+		switch {
+		case i == a.page:
+			fill_(x, rowY-6, w-1, 36, a.p.tint(a.p.sidebar, 0.14))
+			fill_(x, rowY-6, 4, 36, a.p.accent)
+			fltk.SetDrawColor(a.p.accent)
+			fltk.DrawPie(x+26, rowY+3, 14, 14, 0, 360)
+			text(label, x+52, rowY-2, w-64, 28, fltk.HELVETICA_BOLD, 15, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		case i < a.page:
+			fltk.SetDrawColor(a.p.ok)
+			fltk.DrawPie(x+26, rowY+3, 14, 14, 0, 360)
+			fltk.SetDrawColor(a.p.sidebar)
+			fltk.SetLineStyle(fltk.SOLID, 2)
+			fltk.DrawLine2(x+29, rowY+10, x+32, rowY+13, x+37, rowY+7)
+			fltk.SetLineStyle(fltk.SOLID, 0)
+			text(label, x+52, rowY-2, w-64, 28, fltk.HELVETICA, 15, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		default:
+			fltk.SetDrawColor(a.p.faint)
+			fltk.DrawArc(x+26, rowY+3, 14, 14, 0, 360)
+			text(label, x+52, rowY-2, w-64, 28, fltk.HELVETICA, 15, a.p.faint, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+		}
+	}
+	text("Version "+a.d.Version, x+26, y+h-44, w-40, 20, fltk.HELVETICA, 12, a.p.faint, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+}
+
+func (a *app) drawHead(x, y, w, h int) {
+	fill_(x, y, w, h, a.p.bg)
+	title, sub := a.heading()
+	text(title, x+40, y+28, w-80, 36, fltk.HELVETICA_BOLD, 26, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+	text(sub, x+40, y+66, w-80, 24, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+	fill_(x+30, y+h-2, w-60, 1, a.p.border)
+}
+
+func (a *app) heading() (string, string) {
+	switch a.pageName() {
+	case "welcome":
+		return "Welcome to " + a.d.Name, firstOf(a.d.UI.Subtitle, "This wizard installs "+a.d.Name+" on your computer.")
+	case "finish":
+		if a.failed != "" {
+			return "Installation failed", "Nothing was left half-installed that the log below does not explain."
+		}
+		return "All done", a.d.Name + " is installed."
+	}
+	t := pageTitles[a.pageName()]
+	return t[0], t[1]
+}
+
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func (a *app) go_(i int) {
+	if i < 0 || i >= len(a.pages) {
+		return
+	}
+	for name, g := range a.groups {
+		if name == a.pages[i] {
+			g.Show()
+		} else {
+			g.Hide()
+		}
+	}
+	a.page = i
+	a.refreshButtons()
+	a.side.Redraw()
+	a.head.Redraw()
+	a.win.Redraw()
+	if a.pageName() == "components" {
+		a.treeV.TakeFocus()
+	}
+	if a.pageName() == "review" {
+		a.review.Redraw()
+	}
+}
+
+func (a *app) refreshButtons() {
+	name := a.pageName()
+	a.back.set("Back", name != "welcome" && name != "progress" && name != "finish")
+	switch name {
+	case "review":
+		a.next.set("Install", true)
+	case "progress":
+		a.next.set("Installing…", false)
+	case "finish":
+		a.next.set("Finish", true)
+	case "license":
+		a.next.set("Next", a.accepted)
+	default:
+		a.next.set("Next", true)
+	}
+	if name == "finish" {
+		a.cancel.set("Close", false)
+		a.cancel.Hide()
+	} else {
+		a.cancel.Show()
+		a.cancel.set("Cancel", true)
+	}
+}
+
+func (a *app) onBack() { a.go_(a.page - 1) }
+
+func (a *app) onNext() {
+	switch a.pageName() {
+	case "components":
+		if ok, why := a.tree.Ready(); !ok {
+			a.treeMsg.SetLabel(why)
+			a.treeMsg.Redraw()
+			return
+		}
+	case "location":
+		if strings.TrimSpace(a.prefix.Value()) == "" {
+			return
+		}
+	case "review":
+		a.startInstall()
+		return
+	case "finish":
+		a.finishUp()
+		return
+	}
+	a.go_(a.page + 1)
+}
+
+func (a *app) onCancel() {
+	if a.running != nil {
+		_ = a.running.cmd.Process.Signal(syscall.SIGINT)
+	}
+	a.win.Hide()
+}
+
+func (a *app) finishUp() {
+	if a.launch && a.finished && a.tree.LaunchOffered() {
+		_ = a.c.launch(a.answers(), a.d.Launch.Argv)
+	}
+	a.win.Hide()
+}
+
+func (a *app) startInstall() {
+	ans := a.answers()
+	argv, err := a.c.command(ans)
+	if err != nil {
+		a.fail(err.Error())
+		return
+	}
+	a.stepText, a.stepCur, a.stepTot = "Starting…", 0, 0
+	a.logBuf.SetText("")
+	a.bar.set(0, "")
+	a.go_(indexOf(a.pages, "progress"))
+	proc, err := startInstall(argv)
+	if err != nil {
+		a.fail(err.Error())
+		return
+	}
+	a.running = proc
+	go func() {
+		for ev := range proc.events {
+			ev := ev
+			fltk.Awake(func() { a.onEvent(ev) })
+		}
+		err := <-proc.waitCh
+		fltk.Awake(func() { a.onExit(err, proc) })
+	}()
+}
+
+func (a *app) onEvent(ev front.Event) {
+	switch ev.Event {
+	case "step":
+		a.stepText = ev.Text
+		if ev.Total > 0 {
+			a.stepCur, a.stepTot = ev.Current, ev.Total
+			a.bar.set(float64(ev.Current-1)/float64(ev.Total), fmt.Sprintf("%d of %d", ev.Current, ev.Total))
+		}
+		a.appendLog("› " + ev.Text)
+		a.step.SetLabel(ev.Text)
+		a.step.Redraw()
+	case "log", "info":
+		a.appendLog(ev.Text)
+	case "done":
+		if ev.OK != nil && !*ev.OK {
+			a.failed = ev.Text
+		}
+	}
+}
+
+func (a *app) appendLog(s string) {
+	a.logBuf.Append(s + "\n")
+	a.logView.SetInsertPosition(a.logBuf.Length())
+	a.logView.ShowInsertPosition()
+}
+
+func (a *app) onExit(err error, proc *install) {
+	a.running = nil
+	if a.failed == "" && err != nil {
+		a.failed = strings.TrimSpace(proc.stderr.String())
+		if a.failed == "" {
+			a.failed = err.Error()
+		}
+		if strings.Contains(a.failed, "pkexec") || strings.Contains(a.failed, "Not authorized") || strings.Contains(a.failed, "dismissed") {
+			a.failed += "\n\nAdministrator authorisation was refused or is unavailable here. Run:\n  sudo <installer> --yes --scope global"
+		}
+	}
+	if a.failed == "" {
+		a.finished = true
+		a.bar.set(1, "Done")
+	}
+	a.fillFinish()
+	a.go_(indexOf(a.pages, "finish"))
+}
+
+func (a *app) fail(msg string) {
+	a.failed = msg
+	a.fillFinish()
+	a.go_(indexOf(a.pages, "finish"))
+}
+
+func indexOf(l []string, s string) int {
+	for i, x := range l {
+		if x == s {
+			return i
+		}
+	}
+	return 0
+}
+
+func (a *app) browse() {
+	fc := fltk.NewNativeFileChooser()
+	defer fc.Destroy()
+	fc.SetTitle("Choose the install location")
+	fc.SetType(fltk.NativeFileChooser_BROWSE_DIRECTORY)
+	fc.SetDirectory(a.prefix.Value())
+	if fc.Show() == 0 && fc.Count() > 0 {
+		a.prefix.SetValue(fc.Filenames()[0])
+	}
+}
+
+func (a *app) setScope(scope string) {
+	if a.a.Scope == scope {
+		return
+	}
+	a.a.Scope = scope
+	a.a.Prefix = ""
+	d, err := a.c.describe(a.a)
+	if err == nil {
+		a.d = d
+		a.prefix.SetValue(d.Prefix)
+		a.tree.Reset(d)
+		a.treeV.clamp()
+		a.treeV.Redraw()
+	}
+	a.cardMe.set(scope == "user")
+	a.cardAll.set(scope == "global")
+}
+
+func openURL(u string) { _ = exec.Command("xdg-open", u).Start() }
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }

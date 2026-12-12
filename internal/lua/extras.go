@@ -102,9 +102,10 @@ func (s *Script) luaFinish(L *glua.LState) int {
 	t := L.CheckTable(1)
 	if l := tableField(t, "launch"); l != nil {
 		s.Product.Launch = &model.Launch{
-			Label:   stringField(l, "label"),
-			Argv:    stringArray(l.RawGetString("argv")),
-			Default: boolField(l, "default"),
+			Label:     stringField(l, "label"),
+			Argv:      stringArray(l.RawGetString("argv")),
+			Component: stringField(l, "component"),
+			Default:   boolField(l, "default"),
 		}
 		if len(s.Product.Launch.Argv) == 0 {
 			L.RaiseError("installer.finish: launch requires argv")
@@ -424,4 +425,23 @@ func jsonToLua(L *glua.LState, v any) glua.LValue {
 		return t
 	}
 	return glua.LNil
+}
+
+func (s *Script) luaInstallFile(L *glua.LState) int {
+	if err := s.requireCap("filesystem"); err != nil {
+		return luaError(L, err)
+	}
+	if s.host == nil {
+		return luaError(L, errNoHost)
+	}
+	t := L.CheckTable(2)
+	from, to := stringField(t, "from"), stringField(t, "to")
+	if !filepath.IsAbs(from) || to == "" {
+		return luaError(L, fmt.Errorf("installer: install_file needs an absolute from and a to relative to the install prefix"))
+	}
+	if err := s.host.InstallFile(from, to, stringField(t, "mode")); err != nil {
+		return luaError(L, err)
+	}
+	L.Push(glua.LTrue)
+	return 1
 }

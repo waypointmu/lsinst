@@ -253,3 +253,10 @@ func (t *Tree) Ready() (bool, string) {
 	}
 	return true, ""
 }
+
+// LaunchOffered reports whether the finish page should offer to start the program:
+// the script asked for it, and what it starts is part of this install.
+func (t *Tree) LaunchOffered() bool {
+	l := t.D.Launch
+	return l != nil && (l.Component == "" || t.Installed()[l.Component])
+}

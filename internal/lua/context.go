@@ -63,6 +63,7 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 	t.RawSetString("tool", L.NewFunction(s.luaToolObject))
 	t.RawSetString("run_json", L.NewFunction(s.luaRunJSON))
 	t.RawSetString("shortcut", L.NewFunction(s.luaShortcut))
+	t.RawSetString("install_file", L.NewFunction(s.luaInstallFile))
 	return t
 }
 

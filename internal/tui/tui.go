@@ -335,11 +335,11 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "finish":
 		switch s {
 		case " ":
-			if m.d.Launch != nil && m.failed == "" {
+			if m.tree.LaunchOffered() && m.failed == "" {
 				m.launch = !m.launch
 			}
 		case "enter", "q":
-			if m.launch && m.failed == "" && m.d.Launch != nil {
+			if m.launch && m.failed == "" && m.tree.LaunchOffered() {
 				_ = wizard.Launch(m.d, m.d.Launch.Argv)
 			}
 			return m, tea.Quit

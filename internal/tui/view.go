@@ -298,7 +298,7 @@ func (m *model) finish(w, h int) string {
 		text = m.d.Name + " is installed."
 	}
 	b.WriteString(m.st.ok.Render("✓ ") + wrap(text, w-2) + "\n\n")
-	if m.d.Launch != nil {
+	if m.tree.LaunchOffered() {
 		box := "[ ] "
 		if m.launch {
 			box = "[x] "
@@ -326,7 +326,7 @@ func (m *model) footer() string {
 	case "progress":
 		hints = []string{k("Ctrl+C", "cancel")}
 	case "finish":
-		if m.d.Launch != nil && m.failed == "" {
+		if m.tree.LaunchOffered() && m.failed == "" {
 			hints = append(hints, k("Space", "toggle launch"))
 		}
 		hints = append(hints, k("Enter", "finish"))

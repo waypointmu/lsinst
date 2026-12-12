@@ -39,7 +39,7 @@ func (e *Engine) Describe() (Description, error) {
 	}
 	d.Pages = e.pages()
 	if l := p.Launch; l != nil {
-		d.Launch = &LaunchInfo{Label: l.Label, Argv: l.Argv, Default: l.Default}
+		d.Launch = &LaunchInfo{Label: l.Label, Argv: l.Argv, Component: l.Component, Default: l.Default}
 	}
 	for _, o := range p.Options {
 		ok, _, err := e.Script.EvalWhen(contextBackground(), "option:"+o.ID, e.evalContext())

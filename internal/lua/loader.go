@@ -82,6 +82,11 @@ func (s *Script) luaMeta(L *glua.LState) int {
 		m.Capabilities[cap] = true
 	}
 	m.Platforms = stringArray(t.RawGetString("platforms"))
+	m.Source = stringField(t, "source")
+	if m.Source != "" && m.Source != "auto" && m.Source != "bundled" && m.Source != "fetch" {
+		L.RaiseError("installer.meta: source must be auto, bundled, or fetch")
+		return 0
+	}
 	return 0
 }
 
