@@ -53,7 +53,7 @@ installer.component{ id = "app", title = "App", source = { provider = "local", p
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Name != "Test" || !m.GUI || len(m.Components) != 1 {
+	if m.Name != "Test" || !m.GUI {
 		t.Fatalf("unexpected manifest: %+v", m)
 	}
 	entries, _, err := r.Entries()

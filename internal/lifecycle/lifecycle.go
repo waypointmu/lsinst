@@ -1,11 +1,13 @@
 package lifecycle
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -25,6 +27,7 @@ import (
 	"github.com/waypointmu/lsinst/internal/record"
 	"github.com/waypointmu/lsinst/internal/registry"
 	"github.com/waypointmu/lsinst/internal/release"
+	"github.com/waypointmu/lsinst/internal/resolve"
 	"github.com/waypointmu/lsinst/internal/semver"
 	"github.com/waypointmu/lsinst/internal/shellpath"
 )
@@ -54,9 +57,16 @@ type Options struct {
 	CacheBase       string
 	HTTP            fetch.Doer
 	Provider        release.Provider
-	Components      []string
-	GUI             bool
-	BundleRoot      string
+	// Components are the ids (or groups) to install; empty means the defaults.
+	Components []string
+	// Exclude removes components from the selection when nothing else needs them.
+	Exclude []string
+	// Opts holds the values of the script's installer.option items by id.
+	Opts map[string]string
+	// SourceMode is auto, bundled, or fetch.
+	SourceMode string
+	GUI        bool
+	BundleRoot string
 }
 
 type Plan struct {
@@ -76,6 +86,9 @@ type Plan struct {
 	Paths       map[string]string  `json:"paths"`
 	PathEntries []record.PathEntry `json:"path_entries,omitempty"`
 	DryRun      bool               `json:"dry_run"`
+	// Origin is bundled, fetched, or script.
+	Origin string `json:"origin"`
+	Stage  string `json:"-"`
 }
 
 type ProductPlan struct {
@@ -104,6 +117,9 @@ type Engine struct {
 	extra        []record.FileEntry
 	component    model.Component
 	components   []model.Component
+	Tree         *resolve.Tree
+	Unavailable  map[string]string
+	Selection    resolve.Result
 }
 
 func New(script *lua.Script, opt Options) (*Engine, error) {
@@ -157,19 +173,16 @@ func New(script *lua.Script, opt Options) (*Engine, error) {
 	if rec, err := store.Load(script.Product.Meta.ID); err == nil {
 		e.Existing = &rec
 	}
-	comps, err := selectComponents(script.Product.Components, opt.Components, opt.GUI)
-	if err != nil {
+	if err := e.buildCatalog(context.Background()); err != nil {
 		return nil, err
 	}
-	for _, c := range comps {
-		if !scopeAllowed(c.Scopes, opt.Scope) {
-			return nil, fmt.Errorf("lifecycle: component %s cannot be installed in %s scope", c.ID, opt.Scope)
-		}
+	if err := e.Select(opt.Components, opt.Exclude); err != nil {
+		return nil, err
 	}
-	e.components = comps
-	e.component = comps[0]
 	return e, nil
 }
+
+func (e *Engine) Layout() (layout.Layout, error) { return e.resolveLayout() }
 
 func (e *Engine) resolveLayout() (layout.Layout, error) {
 	meta := e.Script.Product.Meta
@@ -264,44 +277,81 @@ func (e *Engine) ResolveAll(ctx context.Context) (*ProductPlan, error) {
 }
 
 func (e *Engine) resolveComponent(ctx context.Context, c model.Component, lay layout.Layout, scope record.Scope, method record.Method, channel string) (*Plan, error) {
-	if c.Source.Provider == "local" {
-		if c.Source.Path == "" {
-			return nil, fmt.Errorf("local source path is required")
-		}
-		fi, err := os.Stat(c.Source.Path)
-		if err != nil {
-			return nil, fmt.Errorf("local source %q: %w", c.Source.Path, err)
-		}
-		if !fi.IsDir() {
-			return nil, fmt.Errorf("local source is not a directory: %s", c.Source.Path)
-		}
-		version := c.Source.Version
-		if version == "" {
-			version = e.Script.Product.Meta.Version
-		}
-		plan := &Plan{
-			App: e.Script.Product.Meta.ID, Name: e.Script.Product.Meta.Name,
-			Version: version, Channel: "local", Scope: scope, Method: record.MethodFiles,
-			Layout: lay, Component: c.ID, Title: c.Title, RequiresGUI: c.RequiresGUI,
-			Paths: paths(lay), DryRun: e.Opt.DryRun,
-		}
-		if c.Install.Path != nil && scope == record.ScopeUser {
-			dirs, err := pathDirs(lay, c.Install.Path.Dirs)
-			if err != nil {
-				return nil, err
-			}
-			for _, dir := range dirs {
-				entry := record.PathEntry{Dir: dir, Shell: e.Env.Shell, Status: record.PathAdded}
-				if e.Opt.NoAddPath {
-					entry.Status = record.PathDeclined
-				} else if e.Env.HasPath(dir) {
-					entry.Status = record.PathAlreadyPresent
-				}
-				plan.PathEntries = append(plan.PathEntries, entry)
-			}
-		}
-		return plan, nil
+	switch c.Source.Provider {
+	case "none":
+		return e.scriptPlan(c, lay, scope), nil
+	case "local":
+		return e.bundledPlan(c, c.Source, lay, scope)
 	}
+	if c.Bundled == nil {
+		return e.fetchPlan(ctx, c, lay, scope, method, channel)
+	}
+	mode := e.Opt.SourceMode
+	if mode == "" || mode == "auto" {
+		mode = "auto"
+		if e.Opt.Offline {
+			mode = "bundled"
+		}
+	}
+	switch mode {
+	case "bundled":
+		return e.bundledPlan(c, *c.Bundled, lay, scope)
+	case "fetch":
+		return e.fetchPlan(ctx, c, lay, scope, method, channel)
+	}
+	p, err := e.fetchPlan(ctx, c, lay, scope, method, channel)
+	if err != nil {
+		e.Front.Message(front.LevelWarn, fmt.Sprintf("%s: using the bundled copy (%v)", c.ID, err))
+		return e.bundledPlan(c, *c.Bundled, lay, scope)
+	}
+	if bv := c.Bundled.Version; bv != "" && !semver.Newer(bv, p.Version) {
+		return e.bundledPlan(c, *c.Bundled, lay, scope)
+	}
+	return p, nil
+}
+
+func (e *Engine) basePlan(c model.Component, lay layout.Layout, scope record.Scope, method record.Method) *Plan {
+	return &Plan{
+		App: e.Script.Product.Meta.ID, Name: e.Script.Product.Meta.Name,
+		Scope: scope, Method: method, Layout: lay, Component: c.ID, Title: c.Title,
+		RequiresGUI: c.RequiresGUI, Paths: paths(lay), DryRun: e.Opt.DryRun,
+	}
+}
+
+func (e *Engine) scriptPlan(c model.Component, lay layout.Layout, scope record.Scope) *Plan {
+	p := e.basePlan(c, lay, scope, record.MethodFiles)
+	p.Version = c.Source.Version
+	if p.Version == "" {
+		p.Version = e.Script.Product.Meta.Version
+	}
+	p.Channel, p.Origin = "script", "script"
+	return p
+}
+
+func (e *Engine) bundledPlan(c model.Component, src model.Source, lay layout.Layout, scope record.Scope) (*Plan, error) {
+	if src.Path == "" {
+		return nil, fmt.Errorf("local source path is required")
+	}
+	fi, err := os.Stat(src.Path)
+	if err != nil {
+		return nil, fmt.Errorf("local source %q: %w", src.Path, err)
+	}
+	if !fi.IsDir() {
+		return nil, fmt.Errorf("local source is not a directory: %s", src.Path)
+	}
+	p := e.basePlan(c, lay, scope, record.MethodFiles)
+	p.Version = src.Version
+	if p.Version == "" {
+		p.Version = e.Script.Product.Meta.Version
+	}
+	p.Channel, p.Origin, p.Stage = "local", "bundled", src.Path
+	if err := e.planPath(p, c, lay, scope); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (e *Engine) fetchPlan(ctx context.Context, c model.Component, lay layout.Layout, scope record.Scope, method record.Method, channel string) (*Plan, error) {
 	provider, err := e.provider(c.Source)
 	if err != nil {
 		return nil, err
@@ -332,28 +382,33 @@ func (e *Engine) resolveComponent(ctx context.Context, c model.Component, lay la
 	if err != nil {
 		return nil, err
 	}
-	plan := &Plan{
-		App: e.Script.Product.Meta.ID, Name: e.Script.Product.Meta.Name,
-		Version: rel.Version(), Channel: channel, Scope: scope, Method: method,
-		Layout: lay, Component: c.ID, Title: c.Title, RequiresGUI: c.RequiresGUI,
-		Release: rel, Asset: asset, Checksums: sums, Paths: paths(lay), DryRun: e.Opt.DryRun,
+	p := e.basePlan(c, lay, scope, method)
+	p.Version, p.Channel, p.Origin = rel.Version(), channel, "fetched"
+	p.Release, p.Asset, p.Checksums = rel, asset, sums
+	if err := e.planPath(p, c, lay, scope); err != nil {
+		return nil, err
 	}
-	if c.Install.Path != nil && scope == record.ScopeUser {
-		dirs, err := pathDirs(lay, c.Install.Path.Dirs)
-		if err != nil {
-			return nil, err
-		}
-		for _, dir := range dirs {
-			entry := record.PathEntry{Dir: dir, Shell: e.Env.Shell, Status: record.PathAdded}
-			if e.Opt.NoAddPath {
-				entry.Status = record.PathDeclined
-			} else if e.Env.HasPath(dir) {
-				entry.Status = record.PathAlreadyPresent
-			}
-			plan.PathEntries = append(plan.PathEntries, entry)
-		}
+	return p, nil
+}
+
+func (e *Engine) planPath(p *Plan, c model.Component, lay layout.Layout, scope record.Scope) error {
+	if c.Install.Path == nil || scope != record.ScopeUser {
+		return nil
 	}
-	return plan, nil
+	dirs, err := pathDirs(lay, c.Install.Path.Dirs)
+	if err != nil {
+		return err
+	}
+	for _, dir := range dirs {
+		entry := record.PathEntry{Dir: dir, Shell: e.Env.Shell, Status: record.PathAdded}
+		if e.Opt.NoAddPath {
+			entry.Status = record.PathDeclined
+		} else if e.Env.HasPath(dir) {
+			entry.Status = record.PathAlreadyPresent
+		}
+		p.PathEntries = append(p.PathEntries, entry)
+	}
+	return nil
 }
 
 func (e *Engine) Resolve(ctx context.Context) (*Plan, error) {
@@ -404,17 +459,18 @@ func (e *Engine) Install(ctx context.Context) error {
 	var files []record.FileEntry
 	var desktop, icons []string
 	var pathEntries []record.PathEntry
-	for _, plan := range product.Components {
+	for idx, plan := range product.Components {
 		c, ok := e.componentByID(plan.Component)
 		if !ok {
 			return fmt.Errorf("lifecycle: component %s is not selected", plan.Component)
 		}
 		e.component = c
-		stage := ""
-		if c.Source.Provider == "local" {
-			stage = c.Source.Path
-			e.Front.Progress(front.ProgressEvent{Step: "using bundled " + plan.Component})
-		} else {
+		stage := plan.Stage
+		switch plan.Origin {
+		case "bundled":
+			e.Front.Progress(front.ProgressEvent{Step: "using bundled " + plan.Component, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
+		case "script":
+		default:
 			sum := plan.Checksums[plan.Asset.Name]
 			if sum == "" && !e.Opt.AllowUnverified {
 				return fmt.Errorf("lifecycle: %s has no checksum entry", plan.Asset.Name)
@@ -423,12 +479,12 @@ func (e *Engine) Install(ctx context.Context) error {
 				e.Front.Message(front.LevelWarn, "installing an unverified artifact")
 			}
 			artifact := filepath.Join(tmp, plan.Component+"-"+plan.Asset.Name)
-			e.Front.Progress(front.ProgressEvent{Step: "fetching " + plan.Component + " " + plan.Asset.Name})
+			e.Front.Progress(front.ProgressEvent{Step: "fetching " + plan.Component + " " + plan.Asset.Name, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
 			if _, err := e.Fetch.Download(ctx, plan.Asset.URL, artifact, sum); err != nil {
 				return err
 			}
 			stage = filepath.Join(tmp, "stage-"+plan.Component)
-			e.Front.Progress(front.ProgressEvent{Step: "unpacking " + plan.Component})
+			e.Front.Progress(front.ProgressEvent{Step: "unpacking " + plan.Component, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
 			switch c.Payload.Kind {
 			case "", "archive":
 				if _, err := archive.Extract(artifact, stage); err != nil {
@@ -438,8 +494,6 @@ func (e *Engine) Install(ctx context.Context) error {
 				if err != nil {
 					return err
 				}
-			case "directory":
-				stage = c.Source.Path
 			default:
 				return fmt.Errorf("lifecycle: payload kind %q is not implemented yet", c.Payload.Kind)
 			}
@@ -448,21 +502,25 @@ func (e *Engine) Install(ctx context.Context) error {
 		e.staging = stage
 		e.activeLayout = plan.Layout
 		e.extra = nil
-		if err := e.Script.CallComponentHook(ctx, plan.Component, "pre_install", hookCtx); err != nil {
+		compCtx := e.luaContext("install", plan)
+		if err := e.Script.CallComponentHook(ctx, plan.Component, "pre_install", compCtx); err != nil {
 			return err
 		}
-		e.Front.Progress(front.ProgressEvent{Step: "installing " + plan.Component})
+		e.Front.Progress(front.ProgressEvent{Step: "installing " + plan.Component, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
 		componentFiles, componentDesktop, componentIcons, err := e.apply(plan, stage)
 		if err != nil {
 			return err
 		}
 		files = append(files, componentFiles...)
-		files = append(files, e.extra...)
 		desktop = append(desktop, componentDesktop...)
 		icons = append(icons, componentIcons...)
-		if err := e.Script.CallComponentHook(ctx, plan.Component, "post_install", hookCtx); err != nil {
+		if err := e.Script.CallComponentHook(ctx, plan.Component, "install", compCtx); err != nil {
 			return err
 		}
+		if err := e.Script.CallComponentHook(ctx, plan.Component, "post_install", compCtx); err != nil {
+			return err
+		}
+		files = append(files, e.extra...)
 		entries, err := e.integratePath(ctx, plan)
 		if err != nil {
 			return err
@@ -777,95 +835,12 @@ func (e *Engine) luaContext(mode string, plan *Plan) lua.Context {
 		PathProfile: e.Opt.PathProfile,
 		DryRun:      e.Opt.DryRun,
 		Component:   plan.Component,
+		GUI:         e.Opt.GUI,
+		Distro:      e.Env.Distro,
+		Arch:        e.Env.Arch,
+		Offline:     e.Opt.Offline,
+		Options:     e.Opt.Opts,
 	}
-}
-
-func scopeAllowed(scopes []string, scope record.Scope) bool {
-	if len(scopes) == 0 {
-		return true
-	}
-	for _, s := range scopes {
-		if s == string(scope) {
-			return true
-		}
-	}
-	return false
-}
-
-func selectComponents(all []model.Component, explicit []string, gui bool) ([]model.Component, error) {
-	byID := map[string]model.Component{}
-	for _, c := range all {
-		byID[c.ID] = c
-	}
-	selected := map[string]bool{}
-	var add func(string) error
-	add = func(id string) error {
-		if selected[id] {
-			return nil
-		}
-		c, ok := byID[id]
-		if !ok {
-			return fmt.Errorf("lifecycle: unknown component %q", id)
-		}
-		if c.RequiresGUI && !gui {
-			return fmt.Errorf("lifecycle: component %s requires a graphical session", id)
-		}
-		selected[id] = true
-		for _, dep := range c.RequiresComponents {
-			if err := add(dep); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	if len(explicit) > 0 {
-		for _, id := range explicit {
-			if err := add(id); err != nil {
-				return nil, err
-			}
-		}
-	} else {
-		for _, c := range all {
-			if c.Required {
-				if err := add(c.ID); err != nil {
-					return nil, err
-				}
-			}
-		}
-		for _, c := range all {
-			if c.Default && (gui || !c.RequiresGUI) {
-				if err := add(c.ID); err != nil {
-					return nil, err
-				}
-			}
-		}
-		if len(selected) == 0 {
-			for _, c := range all {
-				if gui || !c.RequiresGUI {
-					if err := add(c.ID); err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
-	}
-	for _, c := range all {
-		if c.Required {
-			if err := add(c.ID); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if len(selected) == 0 {
-		return nil, errors.New("lifecycle: no components selected")
-	}
-	var out []model.Component
-	for _, c := range all {
-		if selected[c.ID] {
-			out = append(out, c)
-		}
-	}
-	return out, nil
 }
 
 func (e *Engine) componentByID(id string) (model.Component, bool) {
@@ -1229,9 +1204,25 @@ func (e *Engine) Run(ctx context.Context, spec lua.CommandSpec) (lua.CommandResu
 		cmd.Stdin = strings.NewReader(spec.Stdin)
 	}
 	var stdout, stderr strings.Builder
-	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	var err error
+	if spec.OnLine != nil {
+		var pipe io.ReadCloser
+		if pipe, err = cmd.StdoutPipe(); err == nil {
+			if err = cmd.Start(); err == nil {
+				sc := bufio.NewScanner(pipe)
+				sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+				for sc.Scan() {
+					stdout.WriteString(sc.Text() + "\n")
+					spec.OnLine(sc.Text())
+				}
+				err = cmd.Wait()
+			}
+		}
+	} else {
+		cmd.Stdout = &stdout
+		err = cmd.Run()
+	}
 	res := lua.CommandResult{Stdout: stdout.String(), Stderr: stderr.String()}
 	if err != nil {
 		var exitErr *exec.ExitError
@@ -1457,4 +1448,73 @@ func environment() map[string]string {
 		}
 	}
 	return out
+}
+
+func (e *Engine) Shortcut(spec lua.ShortcutSpec) (string, error) {
+	var dir string
+	if spec.Where == "desktop" {
+		dir = userDesktopDir(e.Env.UserHome)
+	} else {
+		dir = e.desktopDir(e.activeLayout)
+	}
+	exec := e.expandPaths(spec.Exec)
+	icon := spec.Icon
+	var b strings.Builder
+	b.WriteString("[Desktop Entry]\nType=Application\n")
+	fmt.Fprintf(&b, "Name=%s\n", spec.Name)
+	if spec.Comment != "" {
+		fmt.Fprintf(&b, "Comment=%s\n", spec.Comment)
+	}
+	fmt.Fprintf(&b, "Exec=%s\n", desktop.QuoteExec(exec))
+	if icon != "" {
+		fmt.Fprintf(&b, "Icon=%s\n", e.expandPaths(icon))
+	}
+	b.WriteString("Terminal=false\nStartupNotify=true\n")
+	if spec.Categories != "" {
+		fmt.Fprintf(&b, "Categories=%s\n", spec.Categories)
+	}
+	name := strings.ToLower(strings.NewReplacer(" ", "-", "/", "-").Replace(spec.Name)) + ".desktop"
+	dst := filepath.Join(dir, name)
+	entry, err := writeFileRecord(dst, []byte(b.String()), 0o755)
+	if err != nil {
+		return "", err
+	}
+	if spec.Where == "desktop" {
+		_ = gioTrust(dst)
+	}
+	e.extra = append(e.extra, entry)
+	return dst, nil
+}
+
+// expandPaths replaces $bin, $lib, $data, $prefix and similar with the active layout.
+func (e *Engine) expandPaths(s string) string {
+	l := e.activeLayout
+	return strings.NewReplacer(
+		"$bin", l.Bin, "$lib", l.Lib, "$data", l.Data, "$config", l.Config,
+		"$prefix", l.Prefix, "$home", e.Env.UserHome,
+	).Replace(s)
+}
+
+func userDesktopDir(home string) string {
+	if out, err := exec.Command("xdg-user-dir", "DESKTOP").Output(); err == nil {
+		if d := strings.TrimSpace(string(out)); d != "" && d != home {
+			return d
+		}
+	}
+	if body, err := os.ReadFile(filepath.Join(home, ".config", "user-dirs.dirs")); err == nil {
+		for _, line := range strings.Split(string(body), "\n") {
+			if strings.HasPrefix(line, "XDG_DESKTOP_DIR=") {
+				v := strings.Trim(strings.TrimPrefix(line, "XDG_DESKTOP_DIR="), "\"")
+				v = strings.ReplaceAll(v, "$HOME", home)
+				if v != "" {
+					return v
+				}
+			}
+		}
+	}
+	return filepath.Join(home, "Desktop")
+}
+
+func gioTrust(path string) error {
+	return exec.Command("gio", "set", path, "metadata::trusted", "true").Run()
 }

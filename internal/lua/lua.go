@@ -22,6 +22,8 @@ type CommandSpec struct {
 	Stdin        string
 	Timeout      time.Duration
 	AllowFailure bool
+	// OnLine, when set, receives each line of stdout as it is printed.
+	OnLine func(line string)
 }
 
 type CommandResult struct {
@@ -43,6 +45,7 @@ type Host interface {
 	Unpack(ctx context.Context, archivePath, dest string) error
 	Record() (*record.Record, error)
 	InstallFiles(ctx context.Context, actions []model.FileAction) error
+	Shortcut(spec ShortcutSpec) (string, error)
 }
 
 type Context struct {
@@ -59,6 +62,11 @@ type Context struct {
 	PathProfile string
 	DryRun      bool
 	Component   string
+	GUI         bool
+	Distro      string
+	Arch        string
+	Offline     bool
+	Options     map[string]string
 }
 
 type Script struct {
@@ -71,6 +79,8 @@ type Script struct {
 	assetByKey     map[string]model.Asset
 	assetByPath    map[string]model.Asset
 	currentCtx     context.Context
+	When           map[string]*glua.LFunction
+	Dynamic        []*glua.LFunction
 }
 
 func Load(path string, host Host) (*Script, error) {
@@ -94,6 +104,7 @@ func Load(path string, host Host) (*Script, error) {
 		Product:        &model.Product{},
 		Hooks:          map[string]*glua.LFunction{},
 		ComponentHooks: map[string]map[string]*glua.LFunction{},
+		When:           map[string]*glua.LFunction{},
 		dir:            filepath.Dir(abs),
 		host:           host,
 		assetByKey:     map[string]model.Asset{},
@@ -147,7 +158,7 @@ func (s *Script) callFunction(ctx context.Context, fn *glua.LFunction, c Context
 	if fn == nil {
 		return nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	callCtx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	s.currentCtx = callCtx
 	defer func() { s.currentCtx = nil }()
@@ -219,35 +230,12 @@ func (s *Script) validate() error {
 	seen := map[string]bool{}
 	for i := range p.Components {
 		c := &p.Components[i]
-		if c.ID == "" {
-			return fmt.Errorf("lua: component id is required")
-		}
 		if seen[c.ID] {
 			return fmt.Errorf("lua: duplicate component id %q", c.ID)
 		}
 		seen[c.ID] = true
-		switch c.Source.Provider {
-		case "github":
-			if c.Source.Repo == "" {
-				return fmt.Errorf("lua: component %q: github source requires repo", c.ID)
-			}
-		case "path":
-			if c.Source.Path == "" {
-				return fmt.Errorf("lua: component %q: path source requires path", c.ID)
-			}
-		case "local":
-			if c.Source.Path == "" {
-				return fmt.Errorf("lua: component %q: local source requires path", c.ID)
-			}
-		default:
-			return fmt.Errorf("lua: component %q: unsupported provider %q", c.ID, c.Source.Provider)
-		}
-		if c.Payload.Kind == "" {
-			if c.Source.Provider == "local" {
-				c.Payload.Kind = "directory"
-			} else {
-				c.Payload.Kind = "archive"
-			}
+		if err := validateComponent(c); err != nil {
+			return err
 		}
 	}
 	for id := range s.ComponentHooks {
@@ -274,6 +262,40 @@ func (s *Script) validate() error {
 			return fmt.Errorf("lua: duplicate asset path %q", a.Path)
 		}
 		s.assetByPath[a.Path] = a
+	}
+	return nil
+}
+
+func validateComponent(c *model.Component) error {
+	if c.ID == "" {
+		return fmt.Errorf("lua: component id is required")
+	}
+	if c.Group {
+		return nil
+	}
+	if c.Source.Provider == "" && c.Bundled != nil {
+		c.Source = *c.Bundled
+	}
+	switch c.Source.Provider {
+	case "github":
+		if c.Source.Repo == "" {
+			return fmt.Errorf("lua: component %q: github source requires repo", c.ID)
+		}
+	case "path", "local":
+		if c.Source.Path == "" {
+			return fmt.Errorf("lua: component %q: %s source requires path", c.ID, c.Source.Provider)
+		}
+	case "none":
+	default:
+		return fmt.Errorf("lua: component %q: unsupported provider %q", c.ID, c.Source.Provider)
+	}
+	if c.Payload.Kind == "" {
+		switch c.Source.Provider {
+		case "local", "none":
+			c.Payload.Kind = "directory"
+		default:
+			c.Payload.Kind = "archive"
+		}
 	}
 	return nil
 }

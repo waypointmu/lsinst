@@ -29,6 +29,8 @@ func (h *fakeHost) Download(ctx context.Context, spec DownloadSpec) (string, err
 	return spec.Dest, nil
 }
 
+func (h *fakeHost) Shortcut(spec ShortcutSpec) (string, error) { return "", nil }
+
 func (h *fakeHost) Unpack(ctx context.Context, archivePath, dest string) error { return nil }
 
 func (h *fakeHost) Record() (*record.Record, error) { return nil, nil }

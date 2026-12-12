@@ -27,28 +27,13 @@ const (
 	guiRel      = "__lsinst__/lsinst-gui"
 )
 
-type ManifestComponent struct {
-	ID                 string   `json:"id"`
-	Title              string   `json:"title"`
-	Description        string   `json:"description,omitempty"`
-	Group              string   `json:"group,omitempty"`
-	Parent             string   `json:"parent,omitempty"`
-	Version            string   `json:"version"`
-	Default            bool     `json:"default"`
-	Required           bool     `json:"required"`
-	RequiresGUI        bool     `json:"requires_gui"`
-	RequiresComponents []string `json:"requires_components,omitempty"`
-	Scopes             []string `json:"scopes,omitempty"`
-}
-
 type Manifest struct {
-	Format     int                 `json:"format"`
-	App        string              `json:"app"`
-	Name       string              `json:"name"`
-	Version    string              `json:"version"`
-	Platform   string              `json:"platform"`
-	GUI        bool                `json:"gui"`
-	Components []ManifestComponent `json:"components"`
+	Format   int    `json:"format"`
+	App      string `json:"app"`
+	Name     string `json:"name"`
+	Version  string `json:"version"`
+	Platform string `json:"platform"`
+	GUI      bool   `json:"gui"`
 }
 
 type Options struct {
@@ -147,25 +132,6 @@ func Build(opt Options) (*Result, error) {
 		Version:  meta.Version,
 		Platform: platform,
 		GUI:      guiAbs != "",
-	}
-	for _, c := range script.Product.Components {
-		v := c.Source.Version
-		if v == "" {
-			v = meta.Version
-		}
-		manifest.Components = append(manifest.Components, ManifestComponent{
-			ID:                 c.ID,
-			Title:              c.Title,
-			Description:        c.Description,
-			Group:              c.Group,
-			Parent:             c.Parent,
-			Version:            v,
-			Default:            c.Default,
-			Required:           c.Required,
-			RequiresGUI:        c.RequiresGUI,
-			RequiresComponents: c.RequiresComponents,
-			Scopes:             c.Scopes,
-		})
 	}
 
 	out, err := filepath.Abs(opt.Out)

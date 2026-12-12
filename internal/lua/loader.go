@@ -45,11 +45,17 @@ func (s *Script) register() {
 		return 0
 	}))
 
-	mod := L.CreateTable(0, 10)
+	mod := L.CreateTable(0, 16)
 	mod.RawSetString("meta", L.NewFunction(s.luaMeta))
 	mod.RawSetString("layout", L.NewFunction(s.luaLayout))
 	mod.RawSetString("assets", L.NewFunction(s.luaAssets))
 	mod.RawSetString("component", L.NewFunction(s.luaComponent))
+	mod.RawSetString("group", L.NewFunction(s.luaGroup))
+	mod.RawSetString("option", L.NewFunction(s.luaOption))
+	mod.RawSetString("ui", L.NewFunction(s.luaUI))
+	mod.RawSetString("finish", L.NewFunction(s.luaFinish))
+	mod.RawSetString("tool", L.NewFunction(s.luaTool))
+	mod.RawSetString("components_from", L.NewFunction(s.luaComponentsFrom))
 	mod.RawSetString("pages", L.NewFunction(s.luaPages))
 	mod.RawSetString("on", L.NewFunction(s.luaOn))
 	mod.RawSetString("on_component", L.NewFunction(s.luaOn))
@@ -118,20 +124,52 @@ func (s *Script) luaAssets(L *glua.LState) int {
 
 func (s *Script) luaComponent(L *glua.LState) int {
 	t := L.CheckTable(1)
+	if c, ok := s.parseComponent(L, t, false); ok {
+		s.Product.Components = append(s.Product.Components, c)
+	}
+	return 0
+}
+
+func (s *Script) luaGroup(L *glua.LState) int {
+	t := L.CheckTable(1)
+	if c, ok := s.parseComponent(L, t, true); ok {
+		s.Product.Components = append(s.Product.Components, c)
+	}
+	return 0
+}
+
+// parseComponent reads one component or group table. It raises a Lua error and
+// reports false when the table is invalid.
+func (s *Script) parseComponent(L *glua.LState, t *glua.LTable, group bool) (model.Component, bool) {
 	c := model.Component{
-		ID:                 stringField(t, "id"),
-		Title:              stringField(t, "title"),
-		Description:        stringField(t, "description"),
-		Group:              stringField(t, "group"),
-		Parent:             stringField(t, "parent"),
-		Default:            boolField(t, "default"),
-		Required:           boolField(t, "required"),
-		RequiresGUI:        boolField(t, "gui") || boolField(t, "requires_gui"),
-		RequiresComponents: stringArray(t.RawGetString("requires_components")),
-		Scopes:             stringArray(t.RawGetString("scopes")),
+		ID:          stringField(t, "id"),
+		Title:       stringField(t, "title"),
+		Description: stringField(t, "description"),
+		Parent:      stringField(t, "parent"),
+		Group:       group,
+		Default:     boolField(t, "default"),
+		Required:    boolField(t, "required"),
+		RequiresGUI: boolField(t, "gui") || boolField(t, "requires_gui"),
+		Depends:     stringArray(t.RawGetString("depends")),
+		DependsAny:  stringArray(t.RawGetString("depends_any")),
+		Conflicts:   stringArray(t.RawGetString("conflicts")),
+		Scopes:      stringArray(t.RawGetString("scopes")),
+	}
+	if n, ok := t.RawGetString("size").(glua.LNumber); ok {
+		c.Size = int64(n)
+	}
+	if c.Title == "" {
+		c.Title = c.ID
 	}
 	if src := tableField(t, "source"); src != nil {
 		c.Source = s.parseSource(L, src)
+	}
+	if src := tableField(t, "bundled"); src != nil {
+		b := s.parseSource(L, src)
+		if b.Provider == "" {
+			b.Provider = "local"
+		}
+		c.Bundled = &b
 	}
 	if payload := tableField(t, "payload"); payload != nil {
 		c.Payload.Kind = stringField(payload, "kind")
@@ -147,10 +185,26 @@ func (s *Script) luaComponent(L *glua.LState) int {
 	}
 	if !knownPolicies[c.Update.Policy] {
 		L.RaiseError("installer.component: unknown update policy %q", c.Update.Policy)
-		return 0
+		return c, false
 	}
-	s.Product.Components = append(s.Product.Components, c)
-	return 0
+	if fn, ok := t.RawGetString("when").(*glua.LFunction); ok && c.ID != "" {
+		s.When[c.ID] = fn
+	}
+	if hooks := tableField(t, "hooks"); hooks != nil && c.ID != "" {
+		hooks.ForEach(func(k, v glua.LValue) {
+			name, kok := k.(glua.LString)
+			fn, fok := v.(*glua.LFunction)
+			if !kok || !fok || !knownHooks[string(name)] {
+				L.RaiseError("installer.component %s: hooks must map a hook name to a function", c.ID)
+				return
+			}
+			if s.ComponentHooks[c.ID] == nil {
+				s.ComponentHooks[c.ID] = map[string]*glua.LFunction{}
+			}
+			s.ComponentHooks[c.ID][string(name)] = fn
+		})
+	}
+	return c, true
 }
 
 func (s *Script) luaPages(L *glua.LState) int {
@@ -230,6 +284,9 @@ func (s *Script) parseSource(L *glua.LState, t *glua.LTable) model.Source {
 		Asset:     stringField(t, "asset"),
 		Checksums: stringField(t, "checksums"),
 		Version:   stringField(t, "version"),
+	}
+	if src.Provider == "" && src.Path != "" {
+		src.Provider = "local"
 	}
 	if v := t.RawGetString("asset"); v.Type() == glua.LTFunction {
 		L.RaiseError("installer.component: asset functions are not supported yet")

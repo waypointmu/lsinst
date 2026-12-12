@@ -126,7 +126,7 @@ func ReplaceExec(data, program string) string {
 		if value != "" {
 			rest = strings.TrimSpace(value[len(firstToken(value)):])
 		}
-		exec := "Exec=" + quoteExec(program)
+		exec := "Exec=" + QuoteExec(program)
 		if rest != "" {
 			exec += " " + rest
 		}
@@ -138,7 +138,7 @@ func ReplaceExec(data, program string) string {
 		for _, line := range lines {
 			out = append(out, line)
 			if line == "[Desktop Entry]" {
-				out = append(out, "Exec="+quoteExec(program))
+				out = append(out, "Exec="+QuoteExec(program))
 			}
 		}
 		lines = out
@@ -163,7 +163,7 @@ func firstToken(value string) string {
 	return value
 }
 
-func quoteExec(program string) string {
+func QuoteExec(program string) string {
 	if program == "" {
 		return `""`
 	}

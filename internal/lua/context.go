@@ -12,7 +12,7 @@ import (
 
 func (s *Script) contextTable(c Context) *glua.LTable {
 	L := s.L
-	t := L.CreateTable(0, 24)
+	t := L.CreateTable(0, 32)
 	t.RawSetString("mode", glua.LString(c.Mode))
 	t.RawSetString("scope", glua.LString(string(c.Scope)))
 	t.RawSetString("method", glua.LString(string(c.Method)))
@@ -29,6 +29,23 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 	t.RawSetString("path_profile", glua.LString(c.PathProfile))
 	t.RawSetString("dry_run", glua.LBool(c.DryRun))
 	t.RawSetString("component", glua.LString(c.Component))
+	t.RawSetString("gui", glua.LBool(c.GUI))
+	t.RawSetString("distro", glua.LString(c.Distro))
+	t.RawSetString("arch", glua.LString(c.Arch))
+	t.RawSetString("offline", glua.LBool(c.Offline))
+	opts := L.CreateTable(0, len(c.Options))
+	for _, o := range s.Product.Options {
+		v, ok := c.Options[o.ID]
+		if !ok {
+			v = o.Default
+		}
+		if o.Type == "bool" {
+			opts.RawSetString(o.ID, glua.LBool(v == "true"))
+		} else {
+			opts.RawSetString(o.ID, glua.LString(v))
+		}
+	}
+	t.RawSetString("options", opts)
 	paths := L.CreateTable(0, len(c.Paths))
 	for k, v := range c.Paths {
 		paths.RawSetString(k, glua.LString(v))
@@ -42,6 +59,10 @@ func (s *Script) contextTable(c Context) *glua.LTable {
 	t.RawSetString("unpack", L.NewFunction(s.luaUnpack))
 	t.RawSetString("install_files", L.NewFunction(s.luaInstallFiles))
 	t.RawSetString("record", L.NewFunction(s.luaRecord))
+	t.RawSetString("path", L.NewFunction(s.luaPath))
+	t.RawSetString("tool", L.NewFunction(s.luaToolObject))
+	t.RawSetString("run_json", L.NewFunction(s.luaRunJSON))
+	t.RawSetString("shortcut", L.NewFunction(s.luaShortcut))
 	return t
 }
 
@@ -65,42 +86,7 @@ func (s *Script) luaAsset(L *glua.LState) int {
 }
 
 func (s *Script) luaRun(L *glua.LState) int {
-	if err := s.requireCap("process"); err != nil {
-		return luaError(L, err)
-	}
-	if s.host == nil {
-		return luaError(L, errNoHost)
-	}
-	spec := L.CheckTable(2)
-	argv := stringArray(spec.RawGetString("argv"))
-	if len(argv) == 0 {
-		return luaError(L, errArgvRequired)
-	}
-	timeout, err := parseTimeout(L, spec.RawGetString("timeout"))
-	if err != nil {
-		return luaError(L, err)
-	}
-	cmd := CommandSpec{
-		Argv:         argv,
-		Workdir:      stringField(spec, "workdir"),
-		Stdin:        stringField(spec, "stdin"),
-		Timeout:      timeout,
-		AllowFailure: boolField(spec, "allow_failure"),
-	}
-	if env := tableField(spec, "env"); env != nil {
-		cmd.Env = stringMap(L, env)
-	}
-	ctx := s.commandContext()
-	res, err := s.host.Run(ctx, cmd)
-	if err != nil {
-		return luaError(L, err)
-	}
-	out := L.CreateTable(0, 3)
-	out.RawSetString("exit", glua.LNumber(res.ExitCode))
-	out.RawSetString("stdout", glua.LString(res.Stdout))
-	out.RawSetString("stderr", glua.LString(res.Stderr))
-	L.Push(out)
-	return 1
+	return s.runSpec(L, "", false)
 }
 
 func (s *Script) luaDownload(L *glua.LState) int {

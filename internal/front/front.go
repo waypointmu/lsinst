@@ -16,9 +16,10 @@ const (
 )
 
 type ProgressEvent struct {
-	Step    string
-	Current int
-	Total   int
+	Step      string
+	Component string
+	Current   int
+	Total     int
 }
 
 type Front interface {

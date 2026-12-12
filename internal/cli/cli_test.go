@@ -236,3 +236,66 @@ func TestReorderComponentFlag(t *testing.T) {
 		t.Fatalf("reorderArgs = %q, want %q", got, want)
 	}
 }
+
+func bundledScript(t *testing.T, releaseDir, bundledVersion string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "payload"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "payload", "app"), []byte("#!/bin/sh\necho bundled\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf(`
+installer.meta{ id = "com.example.app", short = "app", name = "Test App", version = "1.0.0",
+  capabilities = { "network", "filesystem" } }
+installer.layout{ kind = "xdg" }
+installer.component{
+  id = "app",
+  source = { provider = "path", path = %q, asset = "app.tar.gz", checksums = "SHA256SUMS" },
+  bundled = { path = "payload", version = %q },
+  install = { binary = { from = "app", to = "bin/app" } },
+}
+`, releaseDir, bundledVersion)
+	path := filepath.Join(dir, "installer.lua")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func planOrigin(t *testing.T, script string, extra ...string) string {
+	t.Helper()
+	cfg := testConfig(t.TempDir())
+	args := append([]string{"plan", "--json"}, extra...)
+	if code := Run(append(args, script), cfg); code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, cfg.Stderr.(*bytes.Buffer).String())
+	}
+	var plan lifecycle.ProductPlan
+	if err := json.Unmarshal(cfg.Stdout.(*bytes.Buffer).Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	return plan.Components[0].Origin
+}
+
+func TestSourceModes(t *testing.T) {
+	rel := makeRelease(t)
+	older := bundledScript(t, rel, "0.5.0")
+	newer := bundledScript(t, rel, "9.0.0")
+	cases := []struct {
+		name, script, want string
+		args               []string
+	}{
+		{"auto takes a newer release", older, "fetched", nil},
+		{"auto keeps a bundled copy that is as new", newer, "bundled", nil},
+		{"bundled forced", older, "bundled", []string{"--source", "bundled"}},
+		{"fetch forced", newer, "fetched", []string{"--source", "fetch"}},
+		{"offline uses the bundle", older, "bundled", []string{"--offline"}},
+		{"unreachable release falls back to the bundle", bundledScript(t, filepath.Join(t.TempDir(), "missing"), "0.5.0"), "bundled", nil},
+	}
+	for _, tc := range cases {
+		if got := planOrigin(t, tc.script, tc.args...); got != tc.want {
+			t.Errorf("%s: origin = %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}

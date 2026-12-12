@@ -101,21 +101,67 @@ type Update struct {
 }
 
 type Component struct {
-	ID                 string
-	Title              string
-	Description        string
-	Group              string
-	Parent             string
-	Default            bool
-	Required           bool
-	RequiresGUI        bool
-	RequiresComponents []string
-	Scopes             []string
-	Source             Source
-	Payload            Payload
-	Install            Install
-	Requires           Requires
-	Update             Update
+	ID          string
+	Title       string
+	Description string
+	Parent      string
+	// Group marks a node that only organises others; it installs nothing itself.
+	Group       bool
+	Default     bool
+	Required    bool
+	RequiresGUI bool
+	Depends     []string
+	DependsAny  []string
+	Conflicts   []string
+	Scopes      []string
+	// Size is an estimate in bytes shown in the wizard; 0 when unknown.
+	Size int64
+	// Source is where the component is fetched from; Bundled is an optional copy
+	// carried inside the installer.
+	Source   Source
+	Bundled  *Source
+	Payload  Payload
+	Install  Install
+	Requires Requires
+	Update   Update
+}
+
+type Choice struct {
+	Value string
+	Label string
+}
+
+type Option struct {
+	ID          string
+	Label       string
+	Description string
+	// Type is bool, choice, or string.
+	Type    string
+	Default string
+	Choices []Choice
+}
+
+type UI struct {
+	Title      string
+	Subtitle   string
+	Icon       string
+	Logo       string
+	Accent     string
+	Background string
+	Welcome    string
+	Finished   string
+	License    string
+}
+
+type Launch struct {
+	Label   string
+	Argv    []string
+	Default bool
+}
+
+type Tool struct {
+	ID   string
+	Path string
 }
 
 type PipelineStep struct {
@@ -134,6 +180,10 @@ type Product struct {
 	Layout     Layout
 	Assets     []Asset
 	Components []Component
+	Options    []Option
+	UI         UI
+	Launch     *Launch
+	Tools      []Tool
 	Pages      []string
 	Pipeline   Pipeline
 }
