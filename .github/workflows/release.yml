@@ -1,0 +1,116 @@
+# Release of lsinst, the installer framework. Pushing a tag v* builds the console program for linux/amd64 and
+# linux/arm64 and the graphical wizard (lsinst-gui, FLTK) for linux/amd64, then publishes them with checksums.
+# Other projects' CI fetches these files to bake their own installer (see docs/CLI.md, "lsinst build").
+#
+#   git tag v0.1.0-beta.1 && git push origin v0.1.0-beta.1
+#
+# v0.1.0-beta.1 and v0.1.0-alpha.1 are pre-releases; v0.1.0 is a release. Run by hand from the Actions tab
+# it only builds, and keeps the files as artifacts.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-alpha*', 'v[0-9]+.[0-9]+.[0-9]+-beta*']
+  workflow_dispatch:
+
+env:
+  GOWORK: off
+  GOFLAGS: -trimpath
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
+  console:
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          v="${GITHUB_REF_NAME#v}"; [ "${GITHUB_REF_TYPE}" = tag ] || v="0.0.0-${GITHUB_SHA::7}"
+          d="$(date -u +%Y-%m-%d)"
+          mkdir dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build \
+              -ldflags "-s -w -X github.com/waypointmu/lsinst/internal/version.Version=$v -X github.com/waypointmu/lsinst/internal/version.Commit=${GITHUB_SHA::7} -X github.com/waypointmu/lsinst/internal/version.Date=$d" \
+              -o dist/lsinst-linux-$arch ./cmd/lsinst
+          done
+          ./dist/lsinst-linux-amd64 version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console
+          path: dist/*
+          if-no-files-found: error
+
+  gui:
+    needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Libraries FLTK is built against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ \
+            libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-dev libxrender-dev libxfixes-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libwayland-dev libfontconfig1-dev libxkbcommon-dev \
+            libdbus-1-dev libpango1.0-dev libcairo2-dev libharfbuzz-dev libglib2.0-dev libbsd-dev
+      - name: Build the wizard
+        working-directory: gui
+        env:
+          CGO_LDFLAGS: -lbsd
+          GOFLAGS: -mod=mod -trimpath
+        run: |
+          mkdir -p ../dist
+          go build -ldflags "-s -w" -o ../dist/lsinst-gui-linux-amd64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [console, gui]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*'
+          merge-multiple: true
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum lsinst-* | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
