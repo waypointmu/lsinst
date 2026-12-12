@@ -29,6 +29,7 @@ var pageTitles = map[string][2]string{
 }
 
 type app struct {
+	exe string
 	c   *client
 	d   uistate.Description
 	a   uistate.Answers
@@ -83,6 +84,23 @@ func (a *app) answers() uistate.Answers {
 		}
 	}
 	return ans
+}
+
+func (a *app) titleOf(id string) string {
+	for _, c := range a.d.Components {
+		if c.ID == id {
+			return c.Title
+		}
+	}
+	return id
+}
+
+func (a *app) titles(ids []string) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = a.titleOf(id)
+	}
+	return strings.Join(out, ", ")
 }
 
 func (a *app) pageName() string { return a.pages[a.page] }

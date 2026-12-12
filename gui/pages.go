@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/pwiecz/go-fltk"
@@ -43,9 +44,9 @@ func (a *app) buildWelcome() {
 		}
 		text(body, x, y+8, w, 120, fltk.HELVETICA, 16, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
 		steps := "You will choose what to install, who it is for, and where it goes. Nothing changes on your computer until you confirm on the last page."
-		text(steps, x, y+132, w, 70, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
-		fltk.DrawBox(fltk.RFLAT_BOX, x, y+230, w, 112, a.p.border)
-		fltk.DrawBox(fltk.RFLAT_BOX, x+1, y+231, w-2, 110, a.p.panel)
+		text(steps, x, y+96, w, 70, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+		fltk.DrawBox(fltk.RFLAT_BOX, x, y+190, w, 112, a.p.border)
+		fltk.DrawBox(fltk.RFLAT_BOX, x+1, y+191, w-2, 110, a.p.panel)
 		rows := [][2]string{{"Version", a.d.Version}}
 		if a.d.License != "" {
 			rows = append(rows, [2]string{"License", a.d.License})
@@ -54,8 +55,8 @@ func (a *app) buildWelcome() {
 			rows = append(rows, [2]string{"Website", a.d.Homepage})
 		}
 		for i, r := range rows {
-			text(r[0], x+20, y+244+i*30, 100, 24, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
-			text(r[1], x+120, y+244+i*30, w-140, 24, fltk.HELVETICA, 14, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+			text(r[0], x+20, y+204+i*30, 100, 24, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
+			text(r[1], x+120, y+204+i*30, w-140, 24, fltk.HELVETICA, 14, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
 		}
 	})
 }
@@ -164,10 +165,10 @@ func (a *app) drawDetail(x, y, w, h int) {
 	text(desc, x+14, y+62, w-28, h-150, fltk.HELVETICA, 13, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
 	var facts []string
 	if len(c.Depends) > 0 {
-		facts = append(facts, "Needs: "+strings.Join(c.Depends, ", "))
+		facts = append(facts, "Needs: "+a.titles(c.Depends))
 	}
 	if by := a.tree.Current.Needed[c.ID]; len(by) > 0 {
-		facts = append(facts, "Needed by: "+strings.Join(by, ", "))
+		facts = append(facts, "Needed by: "+a.titles(by))
 	}
 	if c.Size > 0 {
 		facts = append(facts, "Size: "+human(c.Size))
@@ -274,11 +275,11 @@ func (a *app) buildReview() {
 				lh = 30 + 20*(len(a.tree.Current.Order)/3)
 			}
 			fltk.DrawBox(fltk.RFLAT_BOX, x, cy, w, lh-4, a.p.panel)
-			text(l.Label, x+16, cy, 130, lh-4, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE)
-			text(l.Value, x+150, cy+0, w-166, lh-4, fltk.HELVETICA_BOLD, 14, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+			text(l.Label, x+16, cy, 230, lh-4, fltk.HELVETICA, 14, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE)
+			text(l.Value, x+250, cy, w-266, lh-4, fltk.HELVETICA_BOLD, 14, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
 			cy += lh
 		}
-		cmd := "installer " + strings.Join(ans.Args(), " ")
+		cmd := filepath.Base(a.exe) + " " + strings.Join(ans.Args(), " ")
 		text("The same install from a terminal:", x, h-96+y, w, 20, fltk.HELVETICA, 12, a.p.faint, fltk.ALIGN_LEFT|fltk.ALIGN_INSIDE)
 		fltk.DrawBox(fltk.RFLAT_BOX, x, y+h-72, w, 66, a.p.panel)
 		text(cmd, x+12, y+h-68, w-24, 58, fltk.COURIER, 12, a.p.dim, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)

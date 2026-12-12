@@ -1,5 +1,4 @@
 .git
 bin
 dist
-coverage.out
-*.log
+artifacts

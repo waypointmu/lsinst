@@ -7,11 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/pwiecz/go-fltk"
 
 	"github.com/waypointmu/lsinst/internal/uistate"
 )
+
+func init() { runtime.LockOSThread() }
 
 func main() {
 	lsinst := flag.String("lsinst", "lsinst", "the installer runtime")
@@ -30,12 +33,13 @@ func main() {
 	}
 
 	fltk.Lock()
-	a := &app{c: c, d: d, a: uistate.Answers{Scope: "user"}, p: newPalette(d.UI.Accent, d.UI.Background), pages: d.Pages}
+	a := &app{c: c, exe: *lsinst, d: d, a: uistate.Answers{Scope: "user"}, p: newPalette(d.UI.Accent, d.UI.Background), pages: d.Pages}
 	for _, path := range []string{d.UI.Logo, d.UI.Icon} {
 		if path == "" {
 			continue
 		}
 		if img, err := fltk.NewPngImageLoad(path); err == nil {
+			img.Scale(56, 56, true, true)
 			a.logo = img
 			break
 		}

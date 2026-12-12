@@ -474,9 +474,7 @@ func (e *Engine) Install(ctx context.Context) error {
 		e.component = c
 		stage := plan.Stage
 		switch plan.Origin {
-		case "bundled":
-			e.Front.Progress(front.ProgressEvent{Step: "using bundled " + plan.Component, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
-		case "script":
+		case "bundled", "script":
 		default:
 			sum := plan.Checksums[plan.Asset.Name]
 			if sum == "" && !e.Opt.AllowUnverified {
@@ -486,12 +484,12 @@ func (e *Engine) Install(ctx context.Context) error {
 				e.Front.Message(front.LevelWarn, "installing an unverified artifact")
 			}
 			artifact := filepath.Join(tmp, plan.Component+"-"+plan.Asset.Name)
-			e.Front.Progress(front.ProgressEvent{Step: "fetching " + plan.Component + " " + plan.Asset.Name, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
+			e.Front.Progress(front.ProgressEvent{Step: "Downloading " + name(plan) + " " + plan.Version, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
 			if _, err := e.Fetch.Download(ctx, plan.Asset.URL, artifact, sum); err != nil {
 				return err
 			}
 			stage = filepath.Join(tmp, "stage-"+plan.Component)
-			e.Front.Progress(front.ProgressEvent{Step: "unpacking " + plan.Component, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
+			e.Front.Progress(front.ProgressEvent{Step: "Unpacking " + name(plan), Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
 			switch c.Payload.Kind {
 			case "", "archive":
 				if _, err := archive.Extract(artifact, stage); err != nil {
@@ -513,7 +511,7 @@ func (e *Engine) Install(ctx context.Context) error {
 		if err := e.Script.CallComponentHook(ctx, plan.Component, "pre_install", compCtx); err != nil {
 			return err
 		}
-		e.Front.Progress(front.ProgressEvent{Step: "installing " + plan.Component, Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
+		e.Front.Progress(front.ProgressEvent{Step: "Installing " + name(plan), Component: plan.Component, Current: idx + 1, Total: len(product.Components)})
 		componentFiles, componentDesktop, componentIcons, err := e.apply(plan, stage)
 		if err != nil {
 			return err
@@ -1540,4 +1538,11 @@ func (e *Engine) InstallFile(from, to, mode string) error {
 	}
 	e.extra = append(e.extra, entry)
 	return nil
+}
+
+func name(p *Plan) string {
+	if p.Title != "" {
+		return p.Title
+	}
+	return p.Component
 }
