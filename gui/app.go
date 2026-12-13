@@ -207,6 +207,12 @@ func (a *app) drawHead(x, y, w, h int) {
 	fill_(x+30, y+h-2, w-60, 1, a.p.border)
 }
 
+// launchOffered: the finish page offers to start the program after an install, update or repair, never after an
+// uninstall (there is nothing left to start).
+func (a *app) launchOffered() bool {
+	return a.a.Action != uistate.ActionUninstall && a.tree.LaunchOffered()
+}
+
 // verb is what this run does: Install, Update, Repair, Uninstall.
 func (a *app) verb() string { return uistate.ActionVerb(a.a.Action) }
 
@@ -417,7 +423,7 @@ func (a *app) onCancel() {
 }
 
 func (a *app) finishUp() {
-	if a.launch && a.finished && a.tree.LaunchOffered() {
+	if a.launch && a.finished && a.launchOffered() {
 		if err := a.c.launch(a.answers(), a.d.Launch.Argv); err != nil {
 			// stay open and say why, instead of closing as if it worked
 			a.launchErr = err.Error()

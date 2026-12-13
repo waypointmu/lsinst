@@ -386,7 +386,7 @@ func (a *app) buildFinish() {
 // fillFinish prepares the last page after the install ended.
 func (a *app) fillFinish() {
 	if a.launchT != nil {
-		if a.failed == "" && a.a.Action != uistate.ActionUninstall && a.tree.LaunchOffered() {
+		if a.failed == "" && a.launchOffered() {
 			a.launchT.Show()
 		} else {
 			a.launchT.Hide()

@@ -137,6 +137,12 @@ func (m *model) choices() []uistate.ActionChoice {
 	return m.d.Installed.Choices(m.d.Version)
 }
 
+// launchOffered: the finish page offers to start the program after an install, update or repair, never after an
+// uninstall (there is nothing left to start).
+func (m *model) launchOffered() bool {
+	return m.a.Action != uistate.ActionUninstall && m.tree.LaunchOffered()
+}
+
 // verb is what this run is doing, for headings: Install, Update, Repair, Uninstall.
 func (m *model) verb() string { return uistate.ActionVerb(m.a.Action) }
 
@@ -435,11 +441,11 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "finish":
 		switch s {
 		case " ":
-			if m.tree.LaunchOffered() && m.failed == "" {
+			if m.launchOffered() && m.failed == "" {
 				m.launch = !m.launch
 			}
 		case "enter", "q":
-			if m.launch && m.failed == "" && m.tree.LaunchOffered() {
+			if m.launch && m.failed == "" && m.launchOffered() {
 				if err := wizard.Launch(m.d, m.d.Launch.Argv); err != nil {
 					m.launchErr, m.launch = err.Error(), false
 					return m, nil

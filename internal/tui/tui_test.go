@@ -277,3 +277,24 @@ func TestAPackageManagedInstallIsNotOffered(t *testing.T) {
 		t.Errorf("a package-managed install should say so:\n%s", v)
 	}
 }
+
+// After an uninstall there is nothing to start: the finish page does not offer it, and Enter does not run it.
+func TestNoLaunchAfterUninstall(t *testing.T) {
+	m := newModelWith(t, true, installedRecord("2.0.0"))
+	if !m.tree.LaunchOffered() {
+		t.Skip("the test script offers no launch")
+	}
+	m.a.Action = "uninstall"
+	m.finished = true
+	m.page = indexOf(m.pages, "finish")
+	if m.launchOffered() {
+		t.Error("the launch is offered after an uninstall")
+	}
+	if v := m.View(); strings.Contains(v, "Start Test App") {
+		t.Errorf("the finish page after an uninstall offers to start the program:\n%s", v)
+	}
+	m.a.Action = "update"
+	if !m.launchOffered() {
+		t.Error("the launch is no longer offered after an update")
+	}
+}

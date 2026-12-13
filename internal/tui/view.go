@@ -333,7 +333,7 @@ func (m *model) finish(w, h int) string {
 		text = m.d.Name + " was uninstalled. Your own settings and files were kept."
 	}
 	b.WriteString(m.st.ok.Render(g.done+" ") + wrap(text, w-2) + "\n\n")
-	if m.tree.LaunchOffered() {
+	if m.launchOffered() {
 		box := "[ ] "
 		if m.launch {
 			box = "[x] "
@@ -374,7 +374,7 @@ func (m *model) footer() string {
 	case "progress":
 		hints = []string{k("Ctrl+C", "cancel")}
 	case "finish":
-		if m.tree.LaunchOffered() && m.failed == "" {
+		if m.launchOffered() && m.failed == "" {
 			hints = append(hints, k("Space", "toggle launch"))
 		}
 		hints = append(hints, k("Enter", "finish"))
