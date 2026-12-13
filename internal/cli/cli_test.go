@@ -192,6 +192,45 @@ func TestUserInstallAndUninstall(t *testing.T) {
 	}
 }
 
+// A script that asks for target = "both" gets the block in the login profile and in the interactive startup file,
+// so a terminal opened without logging in again finds the command; uninstall takes both out.
+func TestScriptPathTargetBoth(t *testing.T) {
+	home := t.TempDir()
+	state := t.TempDir()
+	cache := t.TempDir()
+	script := makeScript(t, makeRelease(t))
+	body, err := os.ReadFile(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, []byte(strings.Replace(string(body), `target = "login"`, `target = "both"`, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".bashrc"), []byte("# mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(home)
+	if code := Run([]string{"run", "--yes", "--front", "silent", "--shell", "bash", "--state-home", state, "--cache-home", cache, script}, cfg); code != 0 {
+		t.Fatalf("run exit = %d, stderr = %s", code, cfg.Stderr.(*bytes.Buffer).String())
+	}
+	for _, f := range []string{".bashrc", ".profile"} {
+		b, err := os.ReadFile(filepath.Join(home, f))
+		if err != nil || !strings.Contains(string(b), "# >>> lsinst path >>>") {
+			t.Errorf("%s has no PATH block (err %v): %q", f, err, b)
+		}
+	}
+	cfg2 := testConfig(home)
+	if code := Run([]string{"uninstall", "--yes", "--front", "silent", "--state-home", state, "--app", "com.example.app"}, cfg2); code != 0 {
+		t.Fatalf("uninstall exit = %d, stderr = %s", code, cfg2.Stderr.(*bytes.Buffer).String())
+	}
+	if hasMarker(home) {
+		t.Error("a PATH block is left after uninstall")
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".bashrc")); !strings.Contains(string(b), "# mine") {
+		t.Errorf("the player's own .bashrc lines are gone: %q", b)
+	}
+}
+
 func TestInstallRecordsList(t *testing.T) {
 	home := t.TempDir()
 	state := t.TempDir()

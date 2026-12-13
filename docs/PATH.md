@@ -65,6 +65,11 @@ mode uses the target shell with the profile above.
 Interactive installs ask. `--yes` uses `login` unless `--path-target` or
 `--path-profile` is given.
 
+A script can ask for a target for its component (`install.path.target`, see SCRIPTING.md); `--path-target`
+wins over it, and `auto` is what is used when neither says. A program meant to be run from a terminal that was
+opened without logging in again (a terminal emulator starts non-login shells, which read `.bashrc`, not
+`.profile`) should ask for `both`.
+
 ## Managed blocks
 
 POSIX shells (`bash`, `zsh`, `sh`, `dash`, `ash`, `ksh`):

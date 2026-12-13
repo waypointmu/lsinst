@@ -668,7 +668,11 @@ func (e *Engine) integratePath(ctx context.Context, plan *Plan) ([]record.PathEn
 	if shell == "" {
 		shell = e.Env.Shell
 	}
+	// the player's --path-target first, then what the script asked for its component, then auto
 	target := shellpath.Target(e.Opt.PathTarget)
+	if target == "" {
+		target = shellpath.Target(e.component.Install.Path.Target)
+	}
 	if target == "" {
 		target = shellpath.TargetAuto
 	}
