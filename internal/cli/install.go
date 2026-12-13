@@ -53,7 +53,7 @@ func runInstall(args []string, cfg Config, planning bool) int {
 	mode := chooseMode(*c, cfg, planning)
 	switch mode {
 	case modeTUI:
-		runner := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), Graphical: detect.HasGUI(cfg.Env)}
+		runner := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), App: script.Product.Meta.ID, Graphical: detect.HasGUI(cfg.Env)}
 		if err := tui.Run(tui.Config{Session: sess, Runner: runner, Answers: answers, Stdin: cfg.Stdin, Stdout: cfg.Stdout}); err != nil {
 			if errors.Is(err, tui.ErrCancelled) {
 				return 130
@@ -72,13 +72,30 @@ func runInstall(args []string, cfg Config, planning bool) int {
 			return 3
 		}
 		answers = a
+		if answers.Action == "uninstall" {
+			if answers.Scope == "global" && os.Geteuid() != 0 {
+				// the system's files need root: a process of its own, elevated
+				r := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), App: script.Product.Meta.ID, Graphical: false, Terminal: true}
+				return installViaRunner(cfg, r, answers)
+			}
+			c.scope = answers.Scope
+			store, err := stateStore(*c, cfg.Env)
+			if err != nil {
+				return fail(cfg, nil, err, 1)
+			}
+			f := front.NewConsole(cfg.Stdin, cfg.Stdout, cfg.Stderr, false)
+			if err := lifecycle.Uninstall(context.Background(), store, f, script.Product.Meta.ID); err != nil {
+				return fail(cfg, nil, err, exitCode(err))
+			}
+			return 0
+		}
 	}
 
 	if answers.Scope == "global" && os.Geteuid() != 0 && !planning && mode != modeTUI {
 		if mode != modePlain {
 			return fail(cfg, nil, errors.New("a global install needs root; run it with sudo"), 4)
 		}
-		r := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), Graphical: false, Terminal: true}
+		r := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), App: script.Product.Meta.ID, Graphical: false, Terminal: true}
 		return installViaRunner(cfg, r, answers)
 	}
 

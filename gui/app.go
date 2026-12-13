@@ -15,7 +15,7 @@ import (
 )
 
 var stepNames = map[string]string{
-	"welcome": "Welcome", "license": "License Agreement", "components": "Select Components",
+	"welcome": "Welcome", "maintenance": "Installed", "license": "License Agreement", "components": "Select Components",
 	"location": "Installation Folder", "options": "Options", "review": "Ready to Install",
 	"progress": "Installing", "finish": "Finished",
 }
@@ -51,6 +51,8 @@ type app struct {
 	treeMsg  *fltk.Box
 	cardMe   *card
 	cardAll  *card
+	actCards []*card
+	action   string // the choice on the maintenance page
 	prefix   *fltk.Input
 	pathTog  *toggle
 	optInput map[string]*fltk.Input
@@ -202,13 +204,37 @@ func (a *app) drawHead(x, y, w, h int) {
 	fill_(x+30, y+h-2, w-60, 1, a.p.border)
 }
 
+// verb is what this run does: Install, Update, Repair, Uninstall.
+func (a *app) verb() string { return uistate.ActionVerb(a.a.Action) }
+
 func (a *app) heading() (string, string) {
 	switch a.pageName() {
+	case "maintenance":
+		if i := a.d.Installed; i != nil {
+			return a.d.Name + " is already installed", i.Headline(a.d.Name)
+		}
+	case "review":
+		if v := strings.ToLower(a.verb()); a.a.Action != "" {
+			return "Ready to " + v, "Check these details. Nothing changes until you press " + a.verb() + "."
+		}
+	case "progress":
+		if a.a.Action == uistate.ActionUninstall {
+			return "Uninstalling", "Please wait while the files are removed."
+		}
+		if a.a.Action != "" {
+			return firstOf(map[string]string{"Update": "Updating", "Repair": "Repairing"}[a.verb()], "Installing"), "Please wait while the files are put in place."
+		}
 	case "welcome":
 		return "Welcome to " + a.d.Name, firstOf(a.d.UI.Subtitle, "This wizard installs "+a.d.Name+" on your computer.")
 	case "finish":
 		if a.failed != "" {
-			return "Installation failed", "The installer stopped before it finished."
+			if a.a.Action == "" || a.a.Action == uistate.ActionChange {
+				return "Installation failed", "The installer stopped before it finished."
+			}
+			return a.verb() + " failed", "The installer stopped before it finished."
+		}
+		if a.a.Action == uistate.ActionUninstall {
+			return "All done", a.d.Name + " was uninstalled."
 		}
 		return "All done", a.d.Name + " is installed."
 	}
@@ -249,10 +275,16 @@ func (a *app) go_(i int) {
 
 func (a *app) refreshButtons() {
 	name := a.pageName()
-	a.back.set("Back", name != "welcome" && name != "progress" && name != "finish")
+	a.back.set("Back", name != "welcome" && name != "maintenance" && name != "progress" && name != "finish")
 	switch name {
+	case "maintenance":
+		next := "Next"
+		if a.action == uistate.ActionUninstall {
+			next = "Uninstall"
+		}
+		a.next.set(next, a.d.Installed != nil && len(a.d.Installed.Choices(a.d.Version)) > 0)
 	case "review":
-		a.next.set("Install", true)
+		a.next.set(a.verb(), true)
 	case "progress":
 		a.next.set("Installing…", false)
 	case "finish":
@@ -271,10 +303,89 @@ func (a *app) refreshButtons() {
 	}
 }
 
-func (a *app) onBack() { a.go_(a.page - 1) }
+func (a *app) onBack() {
+	if a.pageName() == "review" && (a.a.Action == uistate.ActionUpdate || a.a.Action == uistate.ActionReinstall) {
+		// those skipped the questions: back is to the choice
+		a.a.Action = ""
+		a.go_(0)
+		return
+	}
+	a.go_(a.page - 1)
+}
+
+// chooseAction applies what was picked on the maintenance page: the answers start from what was chosen at install.
+func (a *app) chooseAction() {
+	ans, err := a.c.choose(a.a, a.action)
+	if err != nil {
+		a.fail(err.Error())
+		return
+	}
+	a.a = ans
+	if a.action == uistate.ActionUninstall {
+		a.startInstall() // the same process machinery; the answers say uninstall
+		return
+	}
+	a.applyAnswers()
+	if a.action == uistate.ActionChange {
+		a.go_(a.page + 1)
+		return
+	}
+	a.go_(indexOf(a.pages, "review")) // an update or a repair keeps what was chosen
+}
+
+// applyAnswers makes the wizard's controls show a.a (filled from what was installed).
+func (a *app) applyAnswers() {
+	if d, err := a.c.describe(a.a); err == nil {
+		a.d = d
+		if a.tree != nil {
+			a.tree.Reset(d)
+		}
+	}
+	if a.tree == nil {
+		return
+	}
+	a.tree.SetWanted(a.a.Components)
+	a.treeV.clamp()
+	a.treeV.Redraw()
+	a.treeChanged()
+	a.prefix.SetValue(firstOf(a.a.Prefix, a.d.Prefix))
+	a.cardMe.set(a.a.Scope != "global")
+	a.cardAll.set(a.a.Scope == "global")
+	if a.a.AddPath != nil {
+		a.pathTog.set(*a.a.AddPath)
+	}
+	for id, v := range a.a.Options {
+		for _, o := range a.d.Options {
+			if o.ID != id {
+				continue
+			}
+			switch o.Type {
+			case "bool":
+				if ts := a.optTogs[id]; len(ts) == 1 {
+					ts[0].set(v == "true")
+				}
+			case "choice":
+				for i, ch := range o.Choices {
+					if i < len(a.optTogs[id]) {
+						a.optTogs[id][i].set(ch.Value == v)
+					}
+				}
+			default:
+				if in := a.optInput[id]; in != nil {
+					in.SetValue(v)
+				}
+			}
+		}
+	}
+}
 
 func (a *app) onNext() {
 	switch a.pageName() {
+	case "maintenance":
+		if a.action != "" {
+			a.chooseAction()
+		}
+		return
 	case "components":
 		if ok, why := a.tree.Ready(); !ok {
 			a.treeMsg.SetLabel(why)

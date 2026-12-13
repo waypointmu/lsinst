@@ -23,6 +23,31 @@ The normative contract is in [SPEC.md](SPEC.md), section 15.
 | `lsinst version` | Print the version |
 | `lsinst help [COMMAND]` | Show help |
 
+## An app that is already installed
+
+Run again, an installer (a baked one, or `lsinst run SCRIPT`) finds the install record of its app, in the person's own
+state and then in the system's. Interactively, in every wizard (graphical, full-screen text, plain), the first page is
+then **maintenance**, in place of the welcome page: it says what is installed (version, who for, where) and offers
+
+| Action | What it does |
+|---|---|
+| Update to X (the installer is newer) / Repair (the same version) / Reinstall X (the installer is older) | Installs over it, keeping the choices the record holds (`selection`: components, options, PATH): no questions, only the review |
+| Change what is installed | The wizard again, starting from those choices |
+| Uninstall | Removes it, by the record (elevated for a global install); one confirmation |
+
+An install a package manager owns is not offered any of these (the page says to use the package manager). Unattended,
+`--yes` installs over it as a plain install from the flags and defaults, as before; to remove it:
+
+```sh
+installer uninstall [--yes] [--scope user|global]     # a baked installer needs no --app: it is for one app
+lsinst uninstall --app ID [--yes] [--scope user|global]
+```
+
+Without `--scope` the app is looked for in the person's own state and then the system's. `--events json` reports
+progress as JSON lines (the graphical wizard uses it). An uninstall removes the recorded files and the folders they
+leave empty (never a shared folder such as `~/.local/bin`), the PATH blocks, and runs what the script registered with
+`ctx:at_uninstall` first.
+
 `lsinst build` bakes an installer. `installer.pipeline` is the optional source
 build section used by `package` and `release`; the two are not the same thing.
 

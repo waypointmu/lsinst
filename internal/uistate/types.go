@@ -72,5 +72,8 @@ type Description struct {
 	Components []ComponentInfo   `json:"components"`
 	Defaults   []string          `json:"defaults"`
 	// Pages are the wizard steps, in order: welcome, license, components, location, options, review, progress, finish.
+	// When the app is already installed the first one is "maintenance" (in place of "welcome"): what to do with it.
 	Pages []string `json:"pages"`
+	// Installed is set when this app is already installed (for this person or for everyone).
+	Installed *InstalledInfo `json:"installed,omitempty"`
 }

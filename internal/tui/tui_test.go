@@ -5,11 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/lua"
+	"github.com/waypointmu/lsinst/internal/record"
+	"github.com/waypointmu/lsinst/internal/registry"
 	"github.com/waypointmu/lsinst/internal/wizard"
 )
 
@@ -29,7 +32,10 @@ installer.component{ id = "editor", title = "Object Editor", parent = "libs", de
   description = "Edit objects graphically.", source = { provider = "local", path = "payload" } }
 `
 
-func newTestModel(t *testing.T, gui bool) *model {
+func newTestModel(t *testing.T, gui bool) *model { return newModelWith(t, gui, nil) }
+
+// newModelWith is newTestModel with an install of the app already there, if rec is not nil.
+func newModelWith(t *testing.T, gui bool, rec *record.Record) *model {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "payload"), 0o755); err != nil {
@@ -45,6 +51,15 @@ func newTestModel(t *testing.T, gui bool) *model {
 	}
 	t.Cleanup(s.Close)
 	home := t.TempDir()
+	if rec != nil {
+		store, err := registry.New(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Save(*rec); err != nil {
+			t.Fatal(err)
+		}
+	}
 	sess := wizard.New(s, lifecycle.Options{
 		Home: home, StateBase: home, CacheBase: home, GUI: gui,
 		Env: map[string]string{"HOME": home, "PATH": "/usr/bin"},
@@ -178,5 +193,87 @@ func TestGlyphsFollowTheLocale(t *testing.T) {
 	chooseGlyphs(env(map[string]string{"LC_ALL": "C.utf8", "LANG": "C"}))
 	if g != unicodeGlyphs {
 		t.Error("LC_ALL wins over LANG")
+	}
+}
+
+func installedRecord(version string) *record.Record {
+	now := time.Now().UTC()
+	return &record.Record{
+		Format: record.FormatV1, App: "t.app", Name: "Test App", Version: version,
+		Scope: record.ScopeUser, Method: record.MethodTar, UpdatePolicy: record.UpdateSelf,
+		Prefix: "/home/u/.local", Paths: map[string]string{"bin": "/home/u/.local/bin"}, CreatedAt: now, UpdatedAt: now,
+		Components: []record.Component{{ID: "tui", Version: version}, {ID: "tf", Version: version}},
+		Files:      []record.FileEntry{{Type: record.FileRegular, Path: "/home/u/.local/bin/t"}},
+		Selection:  &record.Selection{Components: []string{"tui", "tf"}, Options: map[string]string{"shortcut": "false"}},
+	}
+}
+
+func TestInstalledAppStartsOnTheMaintenancePage(t *testing.T) {
+	m := newModelWith(t, true, installedRecord("1.0.0"))
+	if m.pages[0] != "maintenance" || strings.Contains(strings.Join(m.pages, ","), "welcome") {
+		t.Fatalf("pages = %v", m.pages)
+	}
+	v := m.View()
+	for _, s := range []string{"already installed", "Test App 1.0.0 is installed for you", "Update to 2.0.0", "Change what is installed", "Uninstall"} {
+		if !strings.Contains(v, s) {
+			t.Errorf("maintenance view lacks %q:\n%s", s, v)
+		}
+	}
+}
+
+func TestUpdateKeepsWhatWasChosenAndGoesToReview(t *testing.T) {
+	m := newModelWith(t, true, installedRecord("1.0.0"))
+	press(m, "enter") // Update
+	if m.pageName() != "review" || m.a.Action != "update" {
+		t.Fatalf("page %s, action %q", m.pageName(), m.a.Action)
+	}
+	if got := strings.Join(m.answers().Components, ","); !strings.Contains(got, "tui") || strings.Contains(got, "gui") {
+		t.Errorf("the update does not keep the earlier choice: components %q", got)
+	}
+	if m.answers().Options["shortcut"] != "false" {
+		t.Errorf("the option was not kept: %v", m.answers().Options)
+	}
+	v := m.View()
+	if !strings.Contains(v, "Ready to update") {
+		t.Errorf("review wording:\n%s", v)
+	}
+	press(m, "esc") // back goes to the choice, not to questions that were skipped
+	if m.pageName() != "maintenance" || m.a.Action != "" {
+		t.Errorf("back from the review: page %s action %q", m.pageName(), m.a.Action)
+	}
+}
+
+func TestChangeGoesThroughTheQuestionsFromWhatWasChosen(t *testing.T) {
+	m := newModelWith(t, true, installedRecord("2.0.0"))
+	press(m, "down", "enter") // same version: 1 is Repair, 2 is Change
+	if m.a.Action != "change" || m.pageName() == "maintenance" || m.pageName() == "review" {
+		t.Fatalf("page %s action %q", m.pageName(), m.a.Action)
+	}
+	if !m.tree.Installed()["tui"] || m.tree.Installed()["gui"] {
+		t.Errorf("the tree does not start from what was chosen: %v", m.tree.Installed())
+	}
+}
+
+func TestUninstallAsksBeforeGoing(t *testing.T) {
+	m := newModelWith(t, true, installedRecord("2.0.0"))
+	press(m, "down", "down", "enter")
+	if !m.confirming || m.a.Action != "uninstall" {
+		t.Fatalf("confirming %v action %q", m.confirming, m.a.Action)
+	}
+	if v := m.View(); !strings.Contains(v, "Enter to uninstall") {
+		t.Errorf("no confirmation shown:\n%s", v)
+	}
+	press(m, "x") // anything else: back to the choice
+	if m.confirming || m.pageName() != "maintenance" {
+		t.Errorf("declining did not go back: confirming %v page %s", m.confirming, m.pageName())
+	}
+}
+
+func TestAPackageManagedInstallIsNotOffered(t *testing.T) {
+	rec := installedRecord("1.0.0")
+	rec.UpdatePolicy = record.UpdatePackageManager
+	m := newModelWith(t, true, rec)
+	if v := m.View(); !strings.Contains(v, "cannot be changed here") {
+		t.Errorf("a package-managed install should say so:\n%s", v)
 	}
 }

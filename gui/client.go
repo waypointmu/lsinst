@@ -95,6 +95,13 @@ func (c *client) preview(a uistate.Answers, want []string) (uistate.Preview, err
 	return p, err
 }
 
+// choose applies an action of the maintenance page (update, reinstall, change, uninstall) to the answers.
+func (c *client) choose(a uistate.Answers, action string) (uistate.Answers, error) {
+	var out uistate.Answers
+	err := c.call(request{Op: "choose", Answers: a, Argv: []string{action}}, &out)
+	return out, err
+}
+
 func (c *client) command(a uistate.Answers) ([]string, error) {
 	var r struct {
 		Argv []string `json:"argv"`

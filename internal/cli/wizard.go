@@ -36,6 +36,28 @@ func plainWizard(sess *wizard.Session, a wizard.Answers, cfg Config) (wizard.Ans
 		fmt.Fprintf(out, "\n%s\n", d.Summary)
 	}
 
+	if d.Installed != nil && a.Action == "" {
+		act, err := plainMaintenance(in, out, d)
+		if err != nil {
+			return a, err
+		}
+		if a, err = sess.Choose(a, act); err != nil {
+			return a, err
+		}
+		if act == uistate.ActionUninstall {
+			if !yesNo(in, out, "\nUninstall "+d.Name+"? Your own settings and files are kept.", "n") {
+				return a, errCancelled
+			}
+			return a, nil
+		}
+		if d, err = sess.Describe(a); err != nil {
+			return a, err
+		}
+	}
+	changing := a.Action == uistate.ActionChange
+	// an update or a repair keeps what was chosen: no questions, only the review
+	keeping := a.Action == uistate.ActionUpdate || a.Action == uistate.ActionReinstall
+
 	has := func(page string) bool {
 		for _, p := range d.Pages {
 			if p == page {
@@ -45,9 +67,13 @@ func plainWizard(sess *wizard.Session, a wizard.Answers, cfg Config) (wizard.Ans
 		return false
 	}
 
-	if has("location") {
-		if a.Scope == "" {
-			ans := ask(in, out, "\nInstall for (1) just me, or (2) everyone on this computer", "1")
+	if has("location") && !keeping {
+		if a.Scope == "" || changing {
+			def := "1"
+			if a.Scope == "global" {
+				def = "2"
+			}
+			ans := ask(in, out, "\nInstall for (1) just me, or (2) everyone on this computer", def)
 			a.Scope = "user"
 			if strings.HasPrefix(ans, "2") || strings.HasPrefix(strings.ToLower(ans), "e") {
 				a.Scope = "global"
@@ -56,16 +82,20 @@ func plainWizard(sess *wizard.Session, a wizard.Answers, cfg Config) (wizard.Ans
 		if d, err = sess.Describe(a); err != nil {
 			return a, err
 		}
-		if a.Prefix == "" {
-			a.Prefix = ask(in, out, "Install location", d.Prefix)
+		if a.Prefix == "" || changing {
+			a.Prefix = ask(in, out, "Install location", firstNonEmptyStr(a.Prefix, d.Prefix))
 		}
-		if a.AddPath == nil {
-			yes := yesNo(in, out, "Add the program directory to PATH?", "y")
+		if a.AddPath == nil || changing {
+			def := "y"
+			if a.AddPath != nil && !*a.AddPath {
+				def = "n"
+			}
+			yes := yesNo(in, out, "Add the program directory to PATH?", def)
 			a.AddPath = &yes
 		}
 	}
 
-	if has("components") {
+	if has("components") && !keeping {
 		chosen := map[string]bool{}
 		for _, id := range firstNonEmpty(a.Components, d.Defaults) {
 			chosen[id] = true
@@ -81,13 +111,17 @@ func plainWizard(sess *wizard.Session, a wizard.Answers, cfg Config) (wizard.Ans
 		}
 	}
 
-	if has("options") {
+	if has("options") && !keeping {
 		for _, o := range d.Options {
 			if o.Hidden {
 				continue
 			}
-			if _, set := a.Options[o.ID]; set {
+			cur, set := a.Options[o.ID]
+			if set && !changing {
 				continue
+			}
+			if set {
+				o.Default = cur // changing: what was chosen is the default
 			}
 			var v string
 			switch o.Type {
@@ -109,14 +143,35 @@ func plainWizard(sess *wizard.Session, a wizard.Answers, cfg Config) (wizard.Ans
 	if err != nil {
 		return a, err
 	}
-	fmt.Fprintln(out, "\nReady to install:")
+	verb := uistate.ActionVerb(a.Action)
+	fmt.Fprintf(out, "\nReady to %s:\n", strings.ToLower(verb))
 	for _, l := range wizard.Summary(d, a, p.Order) {
 		fmt.Fprintf(out, "  %s\n", l)
 	}
-	if !yesNo(in, out, "\nInstall now?", "y") {
+	if !yesNo(in, out, "\n"+verb+" now?", "y") {
 		return a, errCancelled
 	}
 	return a, nil
+}
+
+// plainMaintenance says what is installed and asks what to do about it: the actions of uistate, one number each.
+func plainMaintenance(in *bufio.Reader, out io.Writer, d lifecycle.Description) (string, error) {
+	inst := d.Installed
+	fmt.Fprintf(out, "\n%s\n", inst.Headline(d.Name))
+	choices := inst.Choices(d.Version)
+	if len(choices) == 0 {
+		return "", fmt.Errorf("%s cannot be changed here: %s", d.Name, inst.Locked)
+	}
+	fmt.Fprintln(out, "\nWhat would you like to do?")
+	for i, c := range choices {
+		fmt.Fprintf(out, "  %d. %s\n     %s\n", i+1, c.Label, c.Note)
+	}
+	fmt.Fprintf(out, "  %d. Quit\n", len(choices)+1)
+	n, err := strconv.Atoi(ask(in, out, "Choose", "1"))
+	if err != nil || n < 1 || n > len(choices) {
+		return "", errCancelled
+	}
+	return choices[n-1].Action, nil
 }
 
 func chooseComponents(in *bufio.Reader, out io.Writer, sess *wizard.Session, d lifecycle.Description, a wizard.Answers, chosen map[string]bool) error {
@@ -168,6 +223,15 @@ func chooseComponents(in *bufio.Reader, out io.Writer, sess *wizard.Session, d l
 			}
 		}
 	}
+}
+
+func firstNonEmptyStr(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func firstNonEmpty(lists ...[]string) []string {

@@ -16,7 +16,7 @@ const (
 )
 
 var stepNames = map[string]string{
-	"welcome": "Welcome", "license": "License", "components": "Components",
+	"welcome": "Welcome", "maintenance": "Installed", "license": "License", "components": "Components",
 	"location": "Location", "options": "Options", "review": "Ready to install",
 	"progress": "Installing", "finish": "Finished",
 }
@@ -74,6 +74,8 @@ func (m *model) heading(title, sub string) string {
 
 func (m *model) content(w, h int) string {
 	switch m.pageName() {
+	case "maintenance":
+		return m.maintenance(w)
 	case "welcome":
 		return m.welcome(w)
 	case "license":
@@ -107,6 +109,35 @@ func (m *model) welcome(w int) string {
 	out := m.heading("Welcome to the "+m.d.Name+" Setup", m.d.UI.Subtitle) + wrap(text, w)
 	out += "\n\n" + wrap("You will choose what to install, who it is for, and where it goes. Nothing changes on your computer until you confirm on the last page.", w)
 	return out
+}
+
+func (m *model) maintenance(w int) string {
+	inst := m.d.Installed
+	var b strings.Builder
+	b.WriteString(m.heading(m.d.Name+" is already installed", inst.Headline(m.d.Name)))
+	list := m.choices()
+	if len(list) == 0 {
+		b.WriteString(m.st.bad.Render(wrap("It cannot be changed here: "+inst.Locked+".", w)))
+		return b.String()
+	}
+	if m.confirming {
+		b.WriteString(m.st.bad.Render(wrap("Uninstall "+m.d.Name+"? Its files, PATH entries and libraries are removed. Your own settings and files are kept.", w)))
+		b.WriteString("\n\n" + m.st.dim.Render("Enter to uninstall, any other key to go back."))
+		return b.String()
+	}
+	b.WriteString("What would you like to do?\n\n")
+	for i, c := range list {
+		marker, label := "  ", m.st.row.Render(c.Label)
+		if i == m.choice {
+			marker, label = m.st.key.Render(g.cur+" "), m.st.rowOn.Render(c.Label)
+		}
+		b.WriteString(marker + label + "\n")
+		b.WriteString("    " + m.st.dim.Render(wrap(c.Note, w-4)) + "\n\n")
+	}
+	if m.status != "" {
+		b.WriteString(m.st.bad.Render(wrap(m.status, w)))
+	}
+	return b.String()
 }
 
 func (m *model) components(w, h int) string {
@@ -233,7 +264,8 @@ func (m *model) options(w int) string {
 
 func (m *model) review(w int) string {
 	var b strings.Builder
-	b.WriteString(m.heading("Ready to install", "Check these details, then press Enter to install."))
+	verb := strings.ToLower(m.verb())
+	b.WriteString(m.heading("Ready to "+verb, "Check these details, then press Enter to "+verb+"."))
 	for _, l := range uistate.Summary(m.d, m.answers(), m.tree.Current.Order) {
 		b.WriteString(m.st.dim.Render(fmt.Sprintf("%-13s", l.Label)) + " " + wrap(l.Value, w-14) + "\n")
 	}
@@ -244,7 +276,7 @@ func (m *model) review(w int) string {
 
 func (m *model) progress(w, h int) string {
 	var b strings.Builder
-	b.WriteString(m.heading("Installing", m.step))
+	b.WriteString(m.heading(map[string]string{"Install": "Installing", "Update": "Updating", "Repair": "Repairing", "Uninstall": "Uninstalling", "Apply": "Installing"}[m.verb()], m.step))
 	frac := 0.0
 	if m.tot > 0 {
 		frac = float64(m.cur-1) / float64(m.tot)
@@ -276,7 +308,7 @@ func (m *model) progress(w, h int) string {
 func (m *model) finish(w, h int) string {
 	var b strings.Builder
 	if m.failed != "" {
-		b.WriteString(m.heading("Installation failed", ""))
+		b.WriteString(m.heading(m.verb()+" failed", ""))
 		b.WriteString(m.st.bad.Render(wrap(m.failed, w)) + "\n\n")
 		n := h - 10
 		if n < 3 {
@@ -296,6 +328,9 @@ func (m *model) finish(w, h int) string {
 	text := m.d.UI.Finished
 	if text == "" {
 		text = m.d.Name + " is installed."
+	}
+	if m.a.Action == uistate.ActionUninstall {
+		text = m.d.Name + " was uninstalled. Your own settings and files were kept."
 	}
 	b.WriteString(m.st.ok.Render(g.done+" ") + wrap(text, w-2) + "\n\n")
 	if m.tree.LaunchOffered() {
@@ -320,6 +355,12 @@ func (m *model) footer() string {
 	k := func(key, what string) string { return m.st.key.Render(key) + " " + what }
 	var hints []string
 	switch m.pageName() {
+	case "maintenance":
+		if m.confirming {
+			hints = []string{k("Enter", "uninstall"), k("any other key", "back")}
+		} else {
+			hints = []string{k("↑↓", "move"), k("Enter", "choose"), k("q", "quit")}
+		}
 	case "welcome", "license":
 		hints = []string{k("Enter", "continue"), k("q", "quit")}
 	case "components":
@@ -329,7 +370,7 @@ func (m *model) footer() string {
 	case "options":
 		hints = []string{k("↑↓", "move"), k("Space", "change"), k("n", "next"), k("Esc", "back")}
 	case "review":
-		hints = []string{k("Enter", "install"), k("Esc", "back")}
+		hints = []string{k("Enter", strings.ToLower(m.verb())), k("Esc", "back")}
 	case "progress":
 		hints = []string{k("Ctrl+C", "cancel")}
 	case "finish":

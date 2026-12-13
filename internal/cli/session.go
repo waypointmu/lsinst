@@ -31,7 +31,8 @@ type sessionReply struct {
 //
 //	describe  {answers}        -> the wizard description for that scope
 //	preview   {answers, want}  -> what installing `want` involves
-//	command   {answers}        -> the argv that runs this install, elevated if needed
+//	choose    {answers, argv[0]=action} -> the answers for an update, repair, change or uninstall of what is installed
+//	command   {answers}        -> the argv that runs this install (or uninstall), elevated if needed
 //	launch    {answers, argv}  -> start the finished program
 func runSession(args []string, cfg Config) int {
 	args = reorderArgs(args)
@@ -52,7 +53,7 @@ func runSession(args []string, cfg Config) int {
 	}
 	defer script.Close()
 	sess := wizard.New(script, c.options(nil, cfg))
-	runner := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), Graphical: true}
+	runner := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), App: script.Product.Meta.ID, Graphical: true}
 
 	enc := json.NewEncoder(cfg.Stdout)
 	sc := bufio.NewScanner(cfg.Stdin)
@@ -69,6 +70,12 @@ func runSession(args []string, cfg Config) int {
 			reply.Result, err = sess.Describe(req.Answers)
 		case "preview":
 			reply.Result, err = sess.Preview(req.Answers, req.Want)
+		case "choose":
+			if len(req.Argv) == 1 {
+				reply.Result, err = sess.Choose(req.Answers, req.Argv[0])
+			} else {
+				err = fmt.Errorf("choose needs an action")
+			}
 		case "command":
 			argv := runner.Argv(req.Answers)
 			if wizard.NeedsRoot(req.Answers) {

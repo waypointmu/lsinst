@@ -38,6 +38,18 @@ func NewTree(d Description, initial []string, p Previewer) *Tree {
 	return t
 }
 
+// SetWanted makes these the chosen components (those not available are dropped), for choices that come from what
+// was installed before.
+func (t *Tree) SetWanted(ids []string) {
+	t.Chosen = map[string]bool{}
+	for _, id := range ids {
+		if t.Available(id) {
+			t.Chosen[id] = true
+		}
+	}
+	t.Rebuild()
+}
+
 // Reset swaps in a new description (the scope changed), dropping choices that are
 // no longer available.
 func (t *Tree) Reset(d Description) {

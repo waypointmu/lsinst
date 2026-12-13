@@ -432,3 +432,5 @@ func TestUnattendedFlagsReachTheInstall(t *testing.T) {
 		t.Fatalf("stderr = %s", cfg.Stderr.(*bytes.Buffer).String())
 	}
 }
+
+func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }

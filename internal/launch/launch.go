@@ -41,13 +41,20 @@ func Run(args []string, io IO) (handled bool, code int) {
 		return false, 0
 	}
 	defer reader.Close()
-	if len(args) > 0 && commands[args[0]] {
-		return false, 0
-	}
 	m, err := reader.Manifest()
 	if err != nil {
 		fmt.Fprintf(io.Stderr, "lsinst: %v\n", err)
 		return true, 1
+	}
+	if len(args) > 0 && args[0] == "uninstall" {
+		// an installer is for one app: it needs no --app to remove it
+		if !hasFlag(args[1:], "--app") && m.App != "" {
+			args = append(args, "--app", m.App)
+		}
+		return true, cli.Run(args, cli.Config{Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Interactive: detect.IsTerminal(os.Stdin)})
+	}
+	if len(args) > 0 && commands[args[0]] {
+		return false, 0
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -86,6 +93,15 @@ func Run(args []string, io IO) (handled bool, code int) {
 		return true, 1
 	}
 	return true, terminal(args, io)
+}
+
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		if a == name || strings.HasPrefix(a, name+"=") {
+			return true
+		}
+	}
+	return false
 }
 
 func environ() map[string]string {
@@ -165,7 +181,8 @@ func help(w io.Writer, m container.Manifest) {
 Usage: installer [options]
 
   With no options this opens the graphical wizard when started from a desktop,
-  and the terminal wizard when started from a terminal.
+  and the terminal wizard when started from a terminal. When it is already
+  installed the wizard offers to update or repair it, change it, or uninstall it.
 
   --gui                open the graphical wizard
   --front tui|plain    terminal wizard: full screen, or one question per line
@@ -181,6 +198,7 @@ Usage: installer [options]
   --answers FILE       read the answers above from a JSON file
   --events json        print progress as JSON lines
   --dry-run            show the plan and change nothing
+  uninstall [--yes] [--scope user|global]   remove what an earlier run installed
   --version, --help
 `, m.Name, m.Version)
 }

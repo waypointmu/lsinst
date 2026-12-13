@@ -21,6 +21,8 @@ type Runner struct {
 	Self string
 	// Script is the installer.lua to run.
 	Script string
+	// App is the app's id, for removing it.
+	App string
 	// Graphical selects pkexec over sudo for elevation.
 	Graphical bool
 	// Terminal lets sudo ask for a password on the user's terminal; without it
@@ -29,6 +31,14 @@ type Runner struct {
 }
 
 func (r Runner) Argv(a Answers) []string {
+	if a.Action == "uninstall" {
+		// the record says what to remove: no script needed
+		argv := []string{r.Self, "uninstall", "--app", r.App, "--yes"}
+		if a.Scope != "" {
+			argv = append(argv, "--scope", a.Scope)
+		}
+		return append(argv, "--events", "json")
+	}
 	argv := []string{r.Self, "run", r.Script}
 	argv = append(argv, a.Args()...)
 	return append(argv, "--events", "json")

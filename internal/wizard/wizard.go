@@ -6,6 +6,8 @@ package wizard
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/waypointmu/lsinst/internal/front"
@@ -64,7 +66,63 @@ func (s *Session) Describe(a Answers) (lifecycle.Description, error) {
 	if err != nil {
 		return lifecycle.Description{}, err
 	}
-	return e.Describe()
+	d, err := e.Describe()
+	if err != nil {
+		return d, err
+	}
+	if d.Installed = s.Installed(); d.Installed != nil {
+		d.Pages = withMaintenance(d.Pages)
+	}
+	return d, nil
+}
+
+// Installed is the install of this app that is already there, or nil.
+func (s *Session) Installed() *uistate.InstalledInfo {
+	p := s.Script.Product
+	return lifecycle.FindInstalled(p.Meta.ID, p.Meta.Version, s.Base)
+}
+
+// withMaintenance puts the maintenance page where the welcome page is (or first): what to do about an install that
+// is already there comes before any question about a new one.
+func withMaintenance(pages []string) []string {
+	out := make([]string, 0, len(pages)+1)
+	done := false
+	for _, p := range pages {
+		if p == "welcome" || p == "maintenance" {
+			if !done {
+				out = append(out, "maintenance")
+				done = true
+			}
+			continue
+		}
+		out = append(out, p)
+	}
+	if !done {
+		out = append([]string{"maintenance"}, out...)
+	}
+	return out
+}
+
+// Choose applies an action chosen on the maintenance page: the answers start from what was chosen at install, and
+// the action is kept so the rest of the wizard (and the process that runs it) knows what is being done.
+func (s *Session) Choose(a Answers, action string) (Answers, error) {
+	info := s.Installed()
+	if info == nil {
+		return a, errors.New("nothing is installed")
+	}
+	if info.Locked != "" {
+		return a, errors.New(info.Locked)
+	}
+	a.Action = action
+	switch action {
+	case uistate.ActionUpdate, uistate.ActionReinstall, uistate.ActionChange:
+		a = info.Preload(a)
+	case uistate.ActionUninstall:
+		a.Scope = info.Scope
+	default:
+		return a, fmt.Errorf("unknown action %q", action)
+	}
+	return a, nil
 }
 
 // Preview says what installing the chosen components would involve: the order,

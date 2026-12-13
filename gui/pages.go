@@ -13,6 +13,8 @@ import (
 
 func (a *app) buildPage(name string, g *fltk.Group) {
 	switch name {
+	case "maintenance":
+		a.buildMaintenance()
 	case "welcome":
 		a.buildWelcome()
 	case "license":
@@ -29,6 +31,35 @@ func (a *app) buildPage(name string, g *fltk.Group) {
 		a.buildProgress()
 	case "finish":
 		a.buildFinish()
+	}
+}
+
+// buildMaintenance is the first page when the app is already installed: update or repair, change, uninstall.
+func (a *app) buildMaintenance() {
+	inst := a.d.Installed
+	if inst == nil {
+		return
+	}
+	list := inst.Choices(a.d.Version)
+	if len(list) == 0 {
+		canvas(contentX, contentY, contentW, contentH, func(x, y, w, h int) {
+			fill_(x, y, w, h, a.p.bg)
+			text("It cannot be changed here: "+inst.Locked+".", x, y+8, w, 80, fltk.HELVETICA, 15, a.p.warn, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
+		})
+		return
+	}
+	label(contentX, contentY, contentW, "What would you like to do?", a.p)
+	a.action = list[0].Action
+	for i, c := range list {
+		i, c := i, c
+		card := newCard(a.p, contentX, contentY+30+i*96, contentW, 84, c.Label, c.Note, i == 0, func() {
+			a.action = c.Action
+			for j, other := range a.actCards {
+				other.set(j == i)
+			}
+			a.refreshButtons()
+		})
+		a.actCards = append(a.actCards, card)
 	}
 }
 
@@ -328,6 +359,9 @@ func (a *app) buildFinish() {
 		fltk.DrawLine2(x+11, y+25, x+18, y+32, x+30, y+16)
 		fltk.SetLineStyle(fltk.SOLID, 0)
 		msg := firstOf(a.d.UI.Finished, a.d.Name+" is installed.")
+		if a.a.Action == uistate.ActionUninstall {
+			msg = a.d.Name + " was uninstalled. Your own settings and files were kept."
+		}
 		text(msg, x+60, y+6, w-60, 60, fltk.HELVETICA, 17, a.p.text, fltk.ALIGN_LEFT|fltk.ALIGN_TOP|fltk.ALIGN_INSIDE|fltk.ALIGN_WRAP)
 		ny := y + 150
 		notes := a.notes
@@ -352,7 +386,7 @@ func (a *app) buildFinish() {
 // fillFinish prepares the last page after the install ended.
 func (a *app) fillFinish() {
 	if a.launchT != nil {
-		if a.failed == "" && a.tree.LaunchOffered() {
+		if a.failed == "" && a.a.Action != uistate.ActionUninstall && a.tree.LaunchOffered() {
 			a.launchT.Show()
 		} else {
 			a.launchT.Hide()

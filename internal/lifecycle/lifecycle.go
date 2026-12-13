@@ -690,7 +690,7 @@ func (e *Engine) integratePath(ctx context.Context, plan *Plan) ([]record.PathEn
 			entries = append(entries, entry)
 			continue
 		}
-		if !e.Opt.Yes {
+		if !e.Opt.Yes && !e.Opt.AddPath { // --add-path, or the wizard's yes, is the answer: not asked twice
 			if !e.Opt.Interactive {
 				entry.Status = record.PathDeclined
 				entries = append(entries, entry)
@@ -779,12 +779,79 @@ func (e *Engine) buildRecord(product *ProductPlan, files []record.FileEntry, des
 			Icons:       icons,
 			PathEntries: paths,
 		},
+		Selection: e.selection(product),
 		CreatedAt: created,
 		UpdatedAt: now,
 		Generator: "lsinst dev",
-		Previous:  e.Existing,
 	}
+	if e.Existing != nil {
+		// one step back, for a roll back; not the whole history (each record would carry every one before it)
+		prev := *e.Existing
+		prev.Previous = nil
+		rec.Previous = &prev
+	}
+	rec.Integration.PathEntries = keepPathBlocks(e.Existing, rec.Integration.PathEntries)
 	return rec
+}
+
+// selection is what the person chose, as the next run's starting point.
+func (e *Engine) selection(product *ProductPlan) *record.Selection {
+	sel := &record.Selection{}
+	for _, p := range product.Components {
+		sel.Components = append(sel.Components, p.Component)
+	}
+	if len(e.Opt.Opts) > 0 {
+		sel.Options = map[string]string{}
+		for k, v := range e.Opt.Opts {
+			sel.Options[k] = v
+		}
+	}
+	switch {
+	case e.Opt.NoAddPath:
+		no := false
+		sel.AddPath = &no
+	case e.Opt.AddPath:
+		yes := true
+		sel.AddPath = &yes
+	}
+	return sel
+}
+
+// keepPathBlocks keeps the PATH blocks an earlier install of this app added, when this run did not add them again
+// (the directory was on PATH by then, or PATH was left alone): they are still in the person's profile, and the record
+// is how the uninstall knows to take them out.
+func keepPathBlocks(old *record.Record, now []record.PathEntry) []record.PathEntry {
+	if old == nil {
+		return now
+	}
+	added := map[string]bool{}
+	for _, p := range now {
+		if p.Status == record.PathAdded {
+			added[p.Dir] = true
+		}
+	}
+	var out []record.PathEntry
+	for _, p := range now {
+		if p.Status != record.PathAdded && p.Profile == "" && hasAddedFor(old, p.Dir) && !added[p.Dir] {
+			continue // replaced by the earlier entries below
+		}
+		out = append(out, p)
+	}
+	for _, p := range old.Integration.PathEntries {
+		if p.Status == record.PathAdded && !added[p.Dir] {
+			out = append(out, p)
+		}
+	}
+	return dedupePathEntries(out)
+}
+
+func hasAddedFor(r *record.Record, dir string) bool {
+	for _, p := range r.Integration.PathEntries {
+		if p.Dir == dir && p.Status == record.PathAdded {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) removeOldFiles(old record.Record, next record.Record) {
@@ -1429,6 +1496,7 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 	if rec.UpdatePolicy == record.UpdatePackageManager {
 		return fmt.Errorf("lifecycle: %s is package-managed", rec.App)
 	}
+	f.Progress(front.ProgressEvent{Step: "Removing the PATH entries", Current: 1, Total: 3})
 	for _, entry := range rec.Integration.PathEntries {
 		if entry.Status != record.PathAdded {
 			continue
@@ -1438,6 +1506,7 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 		}
 	}
 	// what the install put where the record has no file for: the script asked for these to run first
+	f.Progress(front.ProgressEvent{Step: "Removing what the installer set up", Current: 2, Total: 3})
 	for _, c := range rec.Uninstall {
 		if len(c.Argv) == 0 {
 			continue
@@ -1457,6 +1526,7 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 			f.Message(front.LevelInfo, text)
 		}
 	}
+	f.Progress(front.ProgressEvent{Step: "Removing the files", Current: 3, Total: 3})
 	for i := len(rec.Files) - 1; i >= 0; i-- {
 		file := rec.Files[i]
 		if file.Type == record.FileDir {
@@ -1470,12 +1540,44 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 			f.Message(front.LevelWarn, fmt.Sprintf("remove %s: %v", file.Path, err))
 		}
 		removeEmptyParents(filepath.Dir(file.Path), rec.Prefix)
+		pruneEmptyDirs(filepath.Dir(file.Path), protectedDirs())
 	}
 	if err := store.Delete(rec.App); err != nil {
 		return err
 	}
 	f.Info("Uninstalled", fmt.Sprintf("%s %s", rec.Name, rec.Version))
 	return nil
+}
+
+// protectedDirs are folders an uninstall never removes, empty or not: the ones every program shares.
+func protectedDirs() map[string]bool {
+	out := map[string]bool{"/": true, ".": true}
+	for _, d := range []string{"/usr", "/usr/local", "/usr/local/bin", "/usr/local/lib", "/usr/local/share", "/usr/bin", "/usr/lib", "/usr/share",
+		"/etc", "/opt", "/var", "/var/lib", "/home", "/root", "/tmp"} {
+		out[d] = true
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		for _, rel := range []string{"", ".local", ".local/bin", ".local/lib", ".local/share", ".local/share/applications", ".local/share/icons",
+			".local/state", ".config", ".cache", "Desktop", "bin"} {
+			out[filepath.Join(home, rel)] = true
+		}
+	}
+	return out
+}
+
+// pruneEmptyDirs removes dir and the folders above it while they are empty (so what an install made, like the folder
+// for a program's scripts, goes when its last file does), and stops at the first one that is not empty or is shared.
+func pruneEmptyDirs(dir string, protected map[string]bool) {
+	for {
+		dir = filepath.Clean(dir)
+		if protected[dir] {
+			return
+		}
+		if err := os.Remove(dir); err != nil { // fails while it holds anything
+			return
+		}
+		dir = filepath.Dir(dir)
+	}
 }
 
 func removeEmptyParents(dir, stop string) {

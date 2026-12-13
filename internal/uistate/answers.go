@@ -15,6 +15,8 @@ type Answers struct {
 	// AddPath is nil until answered; the default is to add.
 	AddPath *bool  `json:"add_path,omitempty"`
 	Source  string `json:"source,omitempty"`
+	// Action is what to do with an install that is already there (the Action* constants); empty is a plain install.
+	Action string `json:"action,omitempty"`
 }
 
 // Preview says what installing the chosen components would involve.

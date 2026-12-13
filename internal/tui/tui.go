@@ -41,6 +41,10 @@ type model struct {
 	err    error
 	status string
 
+	// maintenance (the app is already installed)
+	choice     int  // the action under the cursor
+	confirming bool // an uninstall waits for its confirmation
+
 	// components
 	tree   *uistate.Tree
 	cursor int
@@ -125,6 +129,84 @@ func newModel(cfg Config, d lifecycle.Description) *model {
 
 func (m *model) Init() tea.Cmd { return nil }
 
+// choices are the actions offered for what is installed.
+func (m *model) choices() []uistate.ActionChoice {
+	if m.d.Installed == nil {
+		return nil
+	}
+	return m.d.Installed.Choices(m.d.Version)
+}
+
+// verb is what this run is doing, for headings: Install, Update, Repair, Uninstall.
+func (m *model) verb() string { return uistate.ActionVerb(m.a.Action) }
+
+// adopt makes the wizard's state follow m.a, after the answers were filled from what was installed.
+func (m *model) adopt() {
+	d, err := m.cfg.Session.Describe(m.a)
+	if err != nil {
+		m.status = err.Error()
+		return
+	}
+	m.d = d
+	m.tree = uistate.NewTree(d, m.a.Components, func(want []string) (uistate.Preview, error) {
+		return m.cfg.Session.Preview(m.a, want)
+	})
+	m.prefix.SetValue(firstNonEmptyStr(m.a.Prefix, d.Prefix))
+	if m.a.Options == nil {
+		m.a.Options = map[string]string{}
+	}
+}
+
+// maintenanceKey handles the page that comes first when the app is already installed.
+func (m *model) maintenanceKey(s string) tea.Cmd {
+	list := m.choices()
+	if len(list) == 0 {
+		return nil
+	}
+	if m.confirming {
+		switch s {
+		case "enter", "y":
+			m.confirming = false
+			return m.startInstall()
+		default:
+			m.confirming = false
+			return nil
+		}
+	}
+	switch s {
+	case "up", "k":
+		if m.choice > 0 {
+			m.choice--
+		}
+	case "down", "j":
+		if m.choice < len(list)-1 {
+			m.choice++
+		}
+	case "enter", "right":
+		act := list[m.choice].Action
+		a, err := m.cfg.Session.Choose(m.a, act)
+		if err != nil {
+			m.status = err.Error()
+			return nil
+		}
+		m.a, m.status = a, ""
+		switch act {
+		case uistate.ActionUninstall:
+			m.confirming = true
+		case uistate.ActionChange:
+			m.adopt()
+			m.page++ // the choices again, from what was chosen
+			m.focusPage()
+		default:
+			m.adopt()
+			if i := indexOf(m.pages, "review"); i >= 0 {
+				m.page = i // an update or a repair keeps what was chosen
+			}
+		}
+	}
+	return nil
+}
+
 func (m *model) pageName() string { return m.pages[m.page] }
 
 // redescribe reloads the description after the scope changed, which can change
@@ -197,7 +279,16 @@ func (m *model) back() {
 		return
 	}
 	m.status = ""
+	if m.pageName() == "review" && (m.a.Action == uistate.ActionUpdate || m.a.Action == uistate.ActionReinstall) {
+		m.page = 0 // those skipped the questions: back is to the choice
+		m.a.Action = ""
+		m.focusPage()
+		return
+	}
 	m.page--
+	if m.a.Action != "" && m.pageName() == "maintenance" {
+		m.a.Action = ""
+	}
 	m.focusPage()
 }
 
@@ -325,6 +416,8 @@ func (m *model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch page {
+	case "maintenance":
+		return m, m.maintenanceKey(s)
 	case "welcome", "license":
 		if s == "enter" || s == "right" || s == "n" {
 			return m, m.next()

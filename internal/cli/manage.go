@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/detect"
+	"github.com/waypointmu/lsinst/internal/front"
 	"github.com/waypointmu/lsinst/internal/layout"
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/lua"
@@ -141,6 +142,9 @@ func runList(args []string, cfg Config) int {
 	return 0
 }
 
+// runUninstall removes an install by its record: no installer script is needed. Without --scope it looks for the
+// app among the person's own installs and then the system's, and --app may be left out when the executable is an
+// installer for one app (launch fills it in).
 func runUninstall(args []string, cfg Config) int {
 	fs := newFlags("uninstall", cfg.Stderr)
 	c := &common{}
@@ -153,31 +157,67 @@ func runUninstall(args []string, cfg Config) int {
 		fmt.Fprintln(cfg.Stderr, "lsinst: uninstall requires --app")
 		return 2
 	}
-	f, err := chooseFront(*c, cfg)
+	var f front.Front
+	var events *front.Events
+	switch {
+	case c.events == "json":
+		events = front.NewEvents(cfg.Stdout)
+		f = events
+	case c.front == "silent":
+		f = front.NewSilent(cfg.Stderr)
+	default:
+		var err error
+		if f, err = chooseFront(*c, cfg); err != nil {
+			fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
+			return 6
+		}
+	}
+	store, err := findStore(*app, *c, cfg.Env)
 	if err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return 6
+		return fail(cfg, events, err, 1)
 	}
 	if !c.yes {
 		ok, err := f.Confirm("Uninstall "+*app+"?", false)
 		if err != nil {
-			fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-			return 1
+			return fail(cfg, events, err, 1)
 		}
 		if !ok {
 			return 3
 		}
 	}
-	store, err := stateStore(*c, cfg.Env)
-	if err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return 1
-	}
 	if err := lifecycle.Uninstall(context.Background(), store, f, *app); err != nil {
-		fmt.Fprintf(cfg.Stderr, "lsinst: %v\n", err)
-		return exitCode(err)
+		return fail(cfg, events, err, exitCode(err))
+	}
+	if events != nil {
+		events.Done(true, "")
 	}
 	return 0
+}
+
+// findStore is the state store that holds the app's record: the one --scope names, or else the person's own and then
+// the system's.
+func findStore(app string, c common, env map[string]string) (*registry.Store, error) {
+	if c.scope != "" || c.stateBase != "" {
+		return stateStore(c, env)
+	}
+	own, err := stateStore(c, env)
+	if err != nil {
+		return nil, err
+	}
+	global, gerr := registry.New("/var/lib")
+	stores := []*registry.Store{own, global}
+	if os.Geteuid() == 0 {
+		stores = []*registry.Store{global, own}
+	}
+	for _, s := range stores {
+		if s == nil || (s == global && gerr != nil) {
+			continue
+		}
+		if _, err := s.Load(app); err == nil {
+			return s, nil
+		}
+	}
+	return own, nil // not found: the person's own store says so
 }
 
 func runCheck(args []string, cfg Config) int {

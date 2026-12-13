@@ -183,10 +183,20 @@ type Record struct {
 	// files are removed): for what the install put somewhere the record has no file entry for.
 	Uninstall   []Command   `json:"uninstall,omitempty"`
 	Integration Integration `json:"integration"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
-	Generator   string      `json:"generator,omitempty"`
-	Previous    *Record     `json:"previous,omitempty"`
+	// Selection is what was chosen at install, so a later run (update, repair, change) starts from it.
+	Selection *Selection `json:"selection,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Generator string     `json:"generator,omitempty"`
+	Previous  *Record    `json:"previous,omitempty"`
+}
+
+// Selection is the person's choices at install: the components that went in (dependencies included), the values of the
+// script's options they set, and whether PATH was to be changed (nil: not asked, the default).
+type Selection struct {
+	Components []string          `json:"components,omitempty"`
+	Options    map[string]string `json:"options,omitempty"`
+	AddPath    *bool             `json:"add_path,omitempty"`
 }
 
 // Command is one command to run, with the longest it may take.
