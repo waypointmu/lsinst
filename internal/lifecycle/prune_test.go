@@ -45,3 +45,31 @@ func TestPruneEmptyDirs(t *testing.T) {
 		t.Errorf("the empty folder below it stayed: %v", err)
 	}
 }
+
+// The standard shared folders stay even when the last program in them is gone, wherever the root is (/usr/local/bin
+// vanished once because the install's prefix was /usr/local).
+func TestSharedFoldersStayWhenEmpty(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "usr", "local", "bin")
+	lib := filepath.Join(root, "usr", "local", "lib", "myapp", "docs")
+	share := filepath.Join(root, "usr", "local", "share", "otherapp", "pkgs")
+	for _, d := range []string{bin, lib, share} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prefix := filepath.Join(root, "usr", "local")
+	removeEmptyParents(bin, prefix)
+	removeEmptyParents(lib, prefix)
+	removeEmptyParents(share, prefix)
+	for _, d := range []string{bin, filepath.Join(root, "usr", "local", "lib"), filepath.Join(root, "usr", "local", "share"), prefix} {
+		if _, err := os.Stat(d); err != nil {
+			t.Errorf("%s was removed: %v", d, err)
+		}
+	}
+	for _, d := range []string{filepath.Join(root, "usr", "local", "lib", "myapp"), filepath.Join(root, "usr", "local", "share", "otherapp")} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Errorf("the app's own folder %s stayed: %v", d, err)
+		}
+	}
+}

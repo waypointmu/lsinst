@@ -1540,7 +1540,6 @@ func Uninstall(ctx context.Context, store *registry.Store, f front.Front, app st
 			f.Message(front.LevelWarn, fmt.Sprintf("remove %s: %v", file.Path, err))
 		}
 		removeEmptyParents(filepath.Dir(file.Path), rec.Prefix)
-		pruneEmptyDirs(filepath.Dir(file.Path), protectedDirs())
 	}
 	if err := store.Delete(rec.App); err != nil {
 		return err
@@ -1565,12 +1564,24 @@ func protectedDirs() map[string]bool {
 	return out
 }
 
+// sharedName says whether a folder is called what the standard shared folders are called (bin, lib, share, etc...),
+// wherever it is: such a folder is never an app's own, so an uninstall leaves it even when it is empty (a staged or
+// custom root has them too, and /usr/local/bin must not vanish because the last program in it went).
+func sharedName(dir string) bool {
+	switch filepath.Base(dir) {
+	case "bin", "sbin", "lib", "lib32", "lib64", "libexec", "share", "etc", "include", "var", "opt", "usr", "local",
+		"applications", "icons", "hicolor", "state", "config", ".config", ".local", ".cache", "Desktop", "home", "tmp", "mime", "man":
+		return true
+	}
+	return false
+}
+
 // pruneEmptyDirs removes dir and the folders above it while they are empty (so what an install made, like the folder
 // for a program's scripts, goes when its last file does), and stops at the first one that is not empty or is shared.
 func pruneEmptyDirs(dir string, protected map[string]bool) {
 	for {
 		dir = filepath.Clean(dir)
-		if protected[dir] {
+		if protected[dir] || sharedName(dir) {
 			return
 		}
 		if err := os.Remove(dir); err != nil { // fails while it holds anything
@@ -1580,18 +1591,12 @@ func pruneEmptyDirs(dir string, protected map[string]bool) {
 	}
 }
 
+// removeEmptyParents removes the folders an install made once they hold nothing, up to the install's own prefix (which
+// stays): never a shared folder, and never one that is not empty (os.Remove does not remove those).
 func removeEmptyParents(dir, stop string) {
-	stop = filepath.Clean(stop)
-	for {
-		dir = filepath.Clean(dir)
-		if dir == stop || dir == "/" || dir == "." || !within(stop, dir) {
-			return
-		}
-		if err := os.Remove(dir); err != nil {
-			return
-		}
-		dir = filepath.Dir(dir)
-	}
+	protected := protectedDirs()
+	protected[filepath.Clean(stop)] = true
+	pruneEmptyDirs(dir, protected)
 }
 
 func within(base, target string) bool {

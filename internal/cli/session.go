@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/wizard"
@@ -77,11 +78,18 @@ func runSession(args []string, cfg Config) int {
 				err = fmt.Errorf("choose needs an action")
 			}
 		case "command":
-			argv := runner.Argv(req.Answers)
+			// argv is what to run (elevated when the install needs root); plain is the same without the
+			// elevation, for a front end that asks for the password itself when the desktop has no way to
+			plain := runner.Argv(req.Answers)
+			argv, how := plain, "none"
 			if wizard.NeedsRoot(req.Answers) {
-				argv, err = wizard.Elevate(argv, true, false)
+				argv, err = wizard.Elevate(plain, true, false)
+				how = "sudo"
+				if err == nil && len(argv) > 0 && filepath.Base(argv[0]) == "pkexec" {
+					how = "pkexec"
+				}
 			}
-			reply.Result = map[string]any{"argv": argv}
+			reply.Result = map[string]any{"argv": argv, "plain": plain, "elevation": how}
 		case "launch":
 			desc, derr := sess.Describe(req.Answers)
 			if err = derr; err == nil {

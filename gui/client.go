@@ -102,12 +102,18 @@ func (c *client) choose(a uistate.Answers, action string) (uistate.Answers, erro
 	return out, err
 }
 
-func (c *client) command(a uistate.Answers) ([]string, error) {
-	var r struct {
-		Argv []string `json:"argv"`
-	}
+// command is how to run this install: argv (elevated by pkexec or sudo when it needs root), the same without the
+// elevation, and which elevation argv has.
+type command struct {
+	Argv      []string `json:"argv"`
+	Plain     []string `json:"plain"`
+	Elevation string   `json:"elevation"` // none, pkexec or sudo
+}
+
+func (c *client) command(a uistate.Answers) (command, error) {
+	var r command
 	err := c.call(request{Op: "command", Answers: a}, &r)
-	return r.Argv, err
+	return r, err
 }
 
 func (c *client) launch(a uistate.Answers, argv []string) error {
@@ -128,8 +134,14 @@ type install struct {
 	waitCh chan error
 }
 
-func startInstall(argv []string) (*install, error) {
+func startInstall(argv []string) (*install, error) { return startInstallWith(argv, "") }
+
+// startInstallWith is startInstall with this text on the process's input (a password for sudo -S).
+func startInstallWith(argv []string, stdin string) (*install, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err

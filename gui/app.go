@@ -75,6 +75,9 @@ type app struct {
 	launch    bool
 	launchT   *toggle
 	finBox    *fltk.Box
+	cmd       command // how the running install was started
+	triedSudo bool    // the desktop's own prompt failed, so the password was asked for here
+	attempts  int
 	stepCur   int
 	stepTot   int
 }
@@ -429,16 +432,27 @@ func (a *app) finishUp() {
 
 func (a *app) startInstall() {
 	ans := a.answers()
-	argv, err := a.c.command(ans)
+	cmd, err := a.c.command(ans)
 	if err != nil {
 		a.fail(err.Error())
 		return
 	}
+	a.cmd, a.triedSudo, a.attempts = cmd, false, 0
 	a.stepText, a.stepCur, a.stepTot = "Starting…", 0, 0
 	a.logBuf.SetText("")
 	a.bar.set(0, "")
 	a.go_(indexOf(a.pages, "progress"))
-	proc, err := startInstall(argv)
+	if cmd.Elevation == "sudo" {
+		// no polkit here: the password is asked for in the wizard
+		a.passwordThenRun("This needs administrator rights. Enter your password to continue.")
+		return
+	}
+	a.run(cmd.Argv, "")
+}
+
+// run starts the process and follows what it reports.
+func (a *app) run(argv []string, stdin string) {
+	proc, err := startInstallWith(argv, stdin)
 	if err != nil {
 		a.fail(err.Error())
 		return
@@ -452,6 +466,24 @@ func (a *app) startInstall() {
 		err := <-proc.waitCh
 		fltk.Awake(func() { a.onExit(err, proc) })
 	}()
+}
+
+// passwordThenRun asks for the administrator password in the wizard and runs the install under sudo with it, which
+// is what is left when the desktop has nothing that can ask (no polkit agent). The password goes to sudo's input,
+// nowhere else, and is not kept.
+func (a *app) passwordThenRun(message string) {
+	fltk.AddTimeout(0.01, func() {
+		pw, ok := a.askPassword(message)
+		if !ok {
+			a.fail("Cancelled: administrator rights were not given.")
+			return
+		}
+		a.attempts++
+		argv := append([]string{"sudo", "-S", "-p", "", "--"}, a.cmd.Plain...)
+		a.cmd.Elevation = "password"
+		a.appendLog("› Asking sudo for permission")
+		a.run(argv, pw+"\n")
+	})
 }
 
 func (a *app) onEvent(ev front.Event) {
@@ -486,14 +518,32 @@ func (a *app) appendLog(s string) {
 
 func (a *app) onExit(err error, proc *install) {
 	a.running = nil
+	errText := strings.TrimSpace(proc.stderr.String())
 	if a.failed == "" && err != nil {
-		a.failed = strings.TrimSpace(proc.stderr.String())
+		code := proc.cmd.ProcessState.ExitCode()
+		// the desktop could not ask (pkexec exits 127 when there is no polkit authority or agent): ask here instead
+		if a.cmd.Elevation == "pkexec" && !a.triedSudo && (code == 127 || strings.Contains(errText, "Error getting authority") || strings.Contains(errText, "No authentication agent")) {
+			a.triedSudo = true
+			a.appendLog("› This desktop has no administrator prompt; asking here")
+			a.passwordThenRun("This needs administrator rights, and this desktop has no prompt for them. Enter your password to continue.")
+			return
+		}
+		// a wrong password: ask again, three times
+		if a.cmd.Elevation == "password" && (strings.Contains(errText, "incorrect password") || strings.Contains(errText, "Sorry, try again") || strings.Contains(errText, "no password was provided")) && a.attempts < 3 {
+			a.passwordThenRun("That password was not accepted. Enter your password to continue.")
+			return
+		}
+		a.failed = errText
 		if a.failed == "" {
 			a.failed = err.Error()
 		}
-		// pkexec exits 126 when the user dismissed the prompt or is not authorised, 127 when it could not ask
-		if code := proc.cmd.ProcessState.ExitCode(); a.a.Scope == "global" && (code == 126 || code == 127) {
-			a.failed += "\n\nAdministrator authorisation was refused or is not available in this session. From a terminal, run:\n  sudo " + a.exe + " --yes --scope global"
+		switch {
+		case strings.Contains(errText, "not in the sudoers"):
+			a.failed = "Your account is not allowed to use sudo, so it cannot make changes for everyone. Ask an administrator, or install just for you."
+		case a.cmd.Elevation == "pkexec" && (code == 126 || code == 127):
+			a.failed += "\n\nAdministrator authorisation was refused or is not available in this session. From a terminal, run:\n  sudo " + a.rerunArgs()
+		case a.cmd.Elevation == "password" && a.attempts >= 3:
+			a.failed = "The administrator password was not accepted. From a terminal, run:\n  sudo " + a.rerunArgs()
 		}
 	}
 	if a.failed == "" {
@@ -502,6 +552,14 @@ func (a *app) onExit(err error, proc *install) {
 	}
 	a.fillFinish()
 	a.go_(indexOf(a.pages, "finish"))
+}
+
+// rerunArgs is the command to run this same install from a terminal, as root (without the leading sudo).
+func (a *app) rerunArgs() string {
+	if a.a.Action == uistate.ActionUninstall {
+		return a.exe + " uninstall --yes --scope " + firstOf(a.a.Scope, "global")
+	}
+	return a.exe + " " + strings.Join(a.answers().Args(), " ")
 }
 
 func (a *app) fail(msg string) {
