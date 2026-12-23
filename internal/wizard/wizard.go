@@ -116,7 +116,15 @@ func (s *Session) Choose(a Answers, action string) (Answers, error) {
 	a.Action = action
 	switch action {
 	case uistate.ActionUpdate, uistate.ActionReinstall, uistate.ActionChange:
-		a = info.Preload(a)
+		probe := a // described for the install's own scope, so what is unavailable here is judged as it will be
+		if probe.Scope == "" {
+			probe.Scope = info.Scope
+		}
+		d, err := s.Describe(probe)
+		if err != nil {
+			return a, err
+		}
+		a = info.Preload(a, d)
 	case uistate.ActionUninstall:
 		a.Scope = info.Scope
 	default:

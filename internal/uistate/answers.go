@@ -17,6 +17,9 @@ type Answers struct {
 	Source  string `json:"source,omitempty"`
 	// Action is what to do with an install that is already there (the Action* constants); empty is a plain install.
 	Action string `json:"action,omitempty"`
+	// Added are the components an update adds because this installer offers them by default and the installed
+	// version did not (already part of Components); the review page lists them.
+	Added []string `json:"added,omitempty"`
 }
 
 // Preview says what installing the chosen components would involve.
@@ -95,6 +98,17 @@ func Summary(d Description, a Answers, order []string) []Line {
 		}
 	}
 	lines = append(lines, Line{"Components", strings.Join(names, ", ")})
+	if len(a.Added) > 0 {
+		var added []string
+		for _, id := range a.Added {
+			if t := titles[id]; t != "" {
+				added = append(added, t)
+			} else {
+				added = append(added, id)
+			}
+		}
+		lines = append(lines, Line{"New", strings.Join(added, ", ")})
+	}
 	if a.AddPath == nil || *a.AddPath {
 		lines = append(lines, Line{"PATH", "add the program directory to PATH"})
 	} else {

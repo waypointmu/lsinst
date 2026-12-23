@@ -95,6 +95,9 @@ func TestRepairKeepsChoicesAndTheRecordSmall(t *testing.T) {
 	if r.Selection == nil || len(r.Selection.Components) != 1 || r.Selection.Components[0] != "app" {
 		t.Errorf("the choices were not recorded: %+v", r.Selection)
 	}
+	if len(r.Selection.Offered) != 1 || r.Selection.Offered[0] != "app" {
+		t.Errorf("what was offered was not recorded: %+v", r.Selection.Offered)
+	}
 }
 
 // Uninstall from the second run's page removes the program, its PATH block and the record.

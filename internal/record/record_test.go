@@ -205,3 +205,43 @@ func TestManagedByJSON(t *testing.T) {
 }
 
 func strptr(s string) *string { return &s }
+
+// The offered list round-trips, and a record without it (or with fields a later version added) still loads.
+func TestSelectionOfferedRoundTripAndCompat(t *testing.T) {
+	r := validRecord()
+	r.Selection = &Selection{Components: []string{"app"}, Offered: []string{"app", "extra"}}
+	path := t.TempDir() + "/r.json"
+	if err := Save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), `"offered_components"`) {
+		t.Errorf("field not written:\n%s", b)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got.Selection.Offered, ",") != "app,extra" {
+		t.Errorf("offered = %v", got.Selection.Offered)
+	}
+	// an older record has no such field; a newer one may have others
+	r.Selection.Offered = nil
+	if err := Save(path, r); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(path)
+	if strings.Contains(string(b), "offered_components") {
+		t.Error("an empty list should be left out")
+	}
+	b = []byte(strings.Replace(string(b), `"components": [
+      "app"
+    ]`, `"components": ["app"], "from_the_future": 1`, 1))
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Load(path)
+	if err != nil || got.Selection.Offered != nil {
+		t.Errorf("load: %v, offered %v", err, got.Selection.Offered)
+	}
+}

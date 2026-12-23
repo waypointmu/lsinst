@@ -797,6 +797,7 @@ Fields:
 | `managed_by` | MUST | `null` or a package manager identifier. |
 | `update_policy` | MUST | `self`, `package_manager`, `manual`, or `none`. |
 | `channel` | SHOULD | Channel used for the installation. |
+| `selection` | MAY | The choices made: `components`, `options`, `add_path`, and `offered_components` (ids of the components the installer offered then, chosen or not; an update adds new defaults not listed there, and when absent only `components` count as offered). Readers MUST ignore fields they do not know. |
 | `prefix` | MUST | Installation prefix for file methods. |
 | `layout` | SHOULD | Layout preset used (`xdg`, `home-bin`, `opt`, `fhs`, `native`, `staged`, `custom`). |
 | `paths` | MUST | Resolved purpose directories. |

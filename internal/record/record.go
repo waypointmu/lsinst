@@ -197,6 +197,10 @@ type Selection struct {
 	Components []string          `json:"components,omitempty"`
 	Options    map[string]string `json:"options,omitempty"`
 	AddPath    *bool             `json:"add_path,omitempty"`
+	// Offered are the ids of the components the installer offered at that time, chosen or not (those that could
+	// be installed on this system). An update adds a default component that is not here. Absent in older records:
+	// then only Components count as offered.
+	Offered []string `json:"offered_components,omitempty"`
 }
 
 // Command is one command to run, with the longest it may take.

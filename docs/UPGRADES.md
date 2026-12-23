@@ -81,6 +81,15 @@ Read more: [CLI.md](CLI.md) and [RELEASES.md](RELEASES.md).
 A running executable on Linux can be replaced by rename. Scripts SHOULD declare
 whether the application must restart, and MAY provide a restart action.
 
+### New default components
+
+In a wizard, an update keeps the recorded choices and also adds any component the new installer selects by default
+that the installed version did not offer (the record's `selection.offered_components`; for a record without it, only
+the installed components count as offered). A component that was offered and left out stays out. Dependencies come
+with it, and nothing is added that needs a component the person left out or that is unavailable on this system (for
+example widgets when no graphical client is installed). The review page lists them on a `New` line. Repair and
+Change are unaffected.
+
 ## Applying a package-manager update
 
 `lsinst update` refuses and reports the correct command:

@@ -204,7 +204,8 @@ func installedRecord(version string) *record.Record {
 		Prefix: "/home/u/.local", Paths: map[string]string{"bin": "/home/u/.local/bin"}, CreatedAt: now, UpdatedAt: now,
 		Components: []record.Component{{ID: "tui", Version: version}, {ID: "tf", Version: version}},
 		Files:      []record.FileEntry{{Type: record.FileRegular, Path: "/home/u/.local/bin/t"}},
-		Selection:  &record.Selection{Components: []string{"tui", "tf"}, Options: map[string]string{"shortcut": "false"}},
+		Selection: &record.Selection{Components: []string{"tui", "tf"}, Options: map[string]string{"shortcut": "false"},
+			Offered: []string{"gui", "tui", "tf", "editor"}},
 	}
 }
 
@@ -240,6 +241,26 @@ func TestUpdateKeepsWhatWasChosenAndGoesToReview(t *testing.T) {
 	press(m, "esc") // back goes to the choice, not to questions that were skipped
 	if m.pageName() != "maintenance" || m.a.Action != "" {
 		t.Errorf("back from the review: page %s action %q", m.pageName(), m.a.Action)
+	}
+}
+
+// An install made before the record listed what was offered: the update adds the defaults it never had.
+func TestUpdateOfAnOldRecordAddsNewDefaults(t *testing.T) {
+	rec := installedRecord("1.0.0")
+	rec.Selection.Offered = nil
+	m := newModelWith(t, true, rec)
+	press(m, "enter")
+	if got := strings.Join(m.answers().Components, ","); got != "gui,tf,tui" {
+		t.Errorf("components %q, want gui,tf,tui", got)
+	}
+	if v := m.View(); !strings.Contains(v, "New") || !strings.Contains(v, "Install Test App (GUI)") {
+		t.Errorf("the review does not say what is added:\n%s", v)
+	}
+	// without a graphical session the new graphical component is not added
+	m = newModelWith(t, false, rec)
+	press(m, "enter")
+	if got := strings.Join(m.answers().Components, ","); got != "tf,tui" {
+		t.Errorf("no gui: components %q", got)
 	}
 }
 

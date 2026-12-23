@@ -858,6 +858,11 @@ func (e *Engine) selection(product *ProductPlan) *record.Selection {
 	for _, p := range product.Components {
 		sel.Components = append(sel.Components, p.Component)
 	}
+	for _, c := range e.Script.Product.Components {
+		if !c.Group && e.Unavailable[c.ID] == "" {
+			sel.Offered = append(sel.Offered, c.ID)
+		}
+	}
 	if len(e.Opt.Opts) > 0 {
 		sel.Options = map[string]string{}
 		for k, v := range e.Opt.Opts {

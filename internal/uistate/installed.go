@@ -24,6 +24,9 @@ type InstalledInfo struct {
 	Components []string          `json:"components,omitempty"`
 	Options    map[string]string `json:"options,omitempty"`
 	AddPath    *bool             `json:"add_path,omitempty"`
+	// Offered are the components the installer offered when this was installed, chosen or not. Nil for a record
+	// made before that was kept: then only what was installed counts as offered.
+	Offered []string `json:"offered_components,omitempty"`
 }
 
 // ActionChoice is one thing offered on the maintenance page.
@@ -55,8 +58,9 @@ func (i InstalledInfo) Choices(this string) []ActionChoice {
 }
 
 // Preload fills answers from what was chosen at install, for an update, a repair or a change. Anything the person
-// has already answered stays.
-func (i InstalledInfo) Preload(a Answers) Answers {
+// has already answered stays. d is this installer's description: on an update, a component it selects by default
+// that the installed version did not offer is added (see NewDefaults).
+func (i InstalledInfo) Preload(a Answers, d Description) Answers {
 	if a.Scope == "" {
 		a.Scope = i.Scope
 	}
@@ -65,6 +69,10 @@ func (i InstalledInfo) Preload(a Answers) Answers {
 	}
 	if len(a.Components) == 0 {
 		a.Components = append([]string(nil), i.Components...)
+		if a.Action == ActionUpdate && i.Relation == "newer" {
+			a.Added = i.NewDefaults(d)
+			a.Components = append(a.Components, a.Added...)
+		}
 	}
 	if len(i.Options) > 0 {
 		if a.Options == nil {
@@ -108,4 +116,83 @@ func (i InstalledInfo) Headline(name string) string {
 		who = "for everyone on this computer"
 	}
 	return fmt.Sprintf("%s %s is installed %s, in %s.", name, i.Version, who, i.Prefix)
+}
+
+// NewDefaults are the components an update adds: selected by default in d, not offered when the installed version
+// was installed (a component the person left out then was offered, and stays out), and installable now, with
+// everything they need. One that needs a component that is not installed and was offered before (the graphical
+// client, say, left out) is not added.
+func (i InstalledInfo) NewDefaults(d Description) []string {
+	offered := map[string]bool{}
+	installed := map[string]bool{}
+	for _, id := range i.Components {
+		offered[id] = true
+		installed[id] = true
+	}
+	for _, id := range i.Offered {
+		offered[id] = true
+	}
+	info := map[string]ComponentInfo{}
+	for _, c := range d.Components {
+		info[c.ID] = c
+	}
+	var leaves func(id string) []string
+	leaves = func(id string) []string {
+		c, ok := info[id]
+		if !ok {
+			return nil
+		}
+		if !c.Group {
+			return []string{id}
+		}
+		var out []string
+		for _, o := range d.Components {
+			if o.Parent == id {
+				out = append(out, leaves(o.ID)...)
+			}
+		}
+		return out
+	}
+	memo := map[string]bool{}
+	var ok func(id string, path map[string]bool) bool
+	ok = func(id string, path map[string]bool) bool {
+		if installed[id] {
+			return true
+		}
+		if v, done := memo[id]; done {
+			return v
+		}
+		c, known := info[id]
+		if !known || c.Unavailable != "" || offered[id] || path[id] {
+			return false
+		}
+		path[id] = true
+		good := true
+		for _, dep := range c.Depends {
+			for _, l := range leaves(dep) {
+				if !ok(l, path) {
+					good = false
+				}
+			}
+		}
+		if good && len(c.DependsAny) > 0 {
+			any := false
+			for _, dep := range c.DependsAny {
+				if ok(dep, path) {
+					any = true
+				}
+			}
+			good = any
+		}
+		delete(path, id)
+		memo[id] = good
+		return good
+	}
+	var out []string
+	for _, id := range d.Defaults {
+		if c, known := info[id]; known && !c.Group && !offered[id] && ok(id, map[string]bool{}) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

@@ -76,6 +76,7 @@ func installedInfo(rec record.Record, thisVersion string) *uistate.InstalledInfo
 		info.Components = rec.Selection.Components
 		info.Options = rec.Selection.Options
 		info.AddPath = rec.Selection.AddPath
+		info.Offered = rec.Selection.Offered
 	} else {
 		for _, c := range rec.Components {
 			info.Components = append(info.Components, c.ID)

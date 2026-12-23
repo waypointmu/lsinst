@@ -31,7 +31,7 @@ then **maintenance**, in place of the welcome page: it says what is installed (v
 
 | Action | What it does |
 |---|---|
-| Update to X (the installer is newer) / Repair (the same version) / Reinstall X (the installer is older) | Installs over it, keeping the choices the record holds (`selection`: components, options, PATH): no questions, only the review |
+| Update to X (the installer is newer) / Repair (the same version) / Reinstall X (the installer is older) | Installs over it, keeping the choices the record holds (`selection`: components, options, PATH): no questions, only the review. An update also adds a component the new installer selects by default that the installed version did not offer (`selection.offered_components`; a record without it counts only what was installed as offered), with what it needs, unless it is unavailable here or needs something that was offered before and left out. The review lists these on a `New` line |
 | Change what is installed | The wizard again, starting from those choices |
 | Uninstall | Removes it, by the record (elevated for a global install); one confirmation |
 
