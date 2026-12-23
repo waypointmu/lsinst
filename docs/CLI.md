@@ -209,7 +209,7 @@ Mirror and test overrides are ignored in privileged contexts.
 | `--component ID[,ID]` | Install these components and what they depend on (repeatable). A group id means its members. |
 | `--exclude ID[,ID]` | Leave these out unless another selected component needs them. |
 | `--opt ID=VALUE` | Set an `installer.option` (repeatable). |
-| `--source auto\|bundled\|fetch` | Use the copy inside the installer, download the newest release, or use the newer of the two (falling back to the bundled copy when the network fails). The script may set the default in `installer.meta{ source = ... }`. |
+| `--source auto\|bundled\|fetch\|ask` | `ask` uses the copy inside the installer unless a newer release exists online, and asks (default no) whether to take it; without a way to ask it keeps the bundled copy and says how to take the newer one. An installer option with the id `source` (`--opt source=auto`) sets the same from an options page. Use the copy inside the installer, download the newest release, or use the newer of the two (falling back to the bundled copy when the network fails). The script may set the default in `installer.meta{ source = ... }`. |
 | `--answers FILE` | Read `scope`, `prefix`, `components`, `exclude`, `options`, `add_path` and `source` from JSON; flags override it. |
 | `--events json` | Print progress as JSON lines (`step`, `log`, `info`, `done`). The graphical front and elevated installs use this. |
 | `--front tui\|plain\|silent` | Terminal wizard, one question per line, or no output but errors. |

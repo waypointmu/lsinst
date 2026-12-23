@@ -88,7 +88,7 @@ func (c *common) add(fs *flag.FlagSet) {
 		c.opts[k] = val
 		return nil
 	})
-	fs.StringVar(&c.source, "source", "auto", "where components come from: auto, bundled, or fetch")
+	fs.StringVar(&c.source, "source", "auto", "where components come from: auto, bundled, fetch, or ask (the bundled copy unless a newer release exists and you say yes)")
 }
 
 // answers gathers what the flags (and an --answers file, which flags override) say.

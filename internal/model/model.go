@@ -12,8 +12,10 @@ type Meta struct {
 	Summary      string
 	Capabilities map[string]bool
 	Platforms    []string
-	// Source is the default for where components come from: auto, bundled, or fetch.
+	// Source is the default for where components come from: auto, bundled, fetch, or ask.
 	Source string
+	// Channel is the release channel used when none is given (stable when empty).
+	Channel string
 }
 
 type Layout struct {

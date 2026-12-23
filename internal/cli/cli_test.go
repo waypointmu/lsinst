@@ -330,6 +330,10 @@ func TestSourceModes(t *testing.T) {
 		{"bundled forced", older, "bundled", []string{"--source", "bundled"}},
 		{"fetch forced", newer, "fetched", []string{"--source", "fetch"}},
 		{"offline uses the bundle", older, "bundled", []string{"--offline"}},
+		{"ask without a way to ask keeps the bundle", older, "bundled", []string{"--source", "ask"}},
+		{"ask with --yes keeps the bundle", older, "bundled", []string{"--source", "ask", "--yes"}},
+		{"the source option takes the newer release", older, "fetched", []string{"--opt", "source=auto"}},
+		{"the source option can ask", older, "bundled", []string{"--opt", "source=ask"}},
 		{"unreachable release falls back to the bundle", bundledScript(t, filepath.Join(t.TempDir(), "missing"), "0.5.0"), "bundled", nil},
 	}
 	for _, tc := range cases {

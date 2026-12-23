@@ -83,8 +83,9 @@ func (s *Script) luaMeta(L *glua.LState) int {
 	}
 	m.Platforms = stringArray(t.RawGetString("platforms"))
 	m.Source = stringField(t, "source")
-	if m.Source != "" && m.Source != "auto" && m.Source != "bundled" && m.Source != "fetch" {
-		L.RaiseError("installer.meta: source must be auto, bundled, or fetch")
+	m.Channel = stringField(t, "channel")
+	if m.Source != "" && m.Source != "auto" && m.Source != "bundled" && m.Source != "fetch" && m.Source != "ask" {
+		L.RaiseError("installer.meta: source must be auto, bundled, fetch, or ask")
 		return 0
 	}
 	return 0

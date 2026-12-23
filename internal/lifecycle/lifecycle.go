@@ -125,6 +125,7 @@ type Engine struct {
 	Tree         *resolve.Tree
 	Unavailable  map[string]string
 	Selection    resolve.Result
+	asked        map[string]bool
 }
 
 func New(script *lua.Script, opt Options) (*Engine, error) {
@@ -263,6 +264,9 @@ func (e *Engine) ResolveAll(ctx context.Context) (*ProductPlan, error) {
 	}
 	channel := e.Opt.Channel
 	if channel == "" {
+		channel = meta.Channel
+	}
+	if channel == "" {
 		channel = "stable"
 	}
 	product := &ProductPlan{
@@ -294,6 +298,10 @@ func (e *Engine) resolveComponent(ctx context.Context, c model.Component, lay la
 		return e.fetchPlan(ctx, c, lay, scope, method, channel)
 	}
 	mode := e.Opt.SourceMode
+	// an installer option with the id "source" (auto, bundled, fetch or ask) is the person's choice on the options page
+	if (mode == "" || mode == "auto") && validSource(e.Opt.Opts["source"]) {
+		mode = e.Opt.Opts["source"]
+	}
 	if (mode == "" || mode == "auto") && e.Script.Product.Meta.Source != "" {
 		mode = e.Script.Product.Meta.Source
 	}
@@ -302,6 +310,12 @@ func (e *Engine) resolveComponent(ctx context.Context, c model.Component, lay la
 		if e.Opt.Offline {
 			mode = "bundled"
 		}
+	}
+	if mode == "ask" {
+		if e.Opt.Offline {
+			return e.bundledPlan(c, *c.Bundled, lay, scope)
+		}
+		return e.askPlan(ctx, c, lay, scope, method, channel)
 	}
 	switch mode {
 	case "bundled":
@@ -316,6 +330,50 @@ func (e *Engine) resolveComponent(ctx context.Context, c model.Component, lay la
 	}
 	if bv := c.Bundled.Version; bv != "" && !semver.Newer(bv, p.Version) {
 		return e.bundledPlan(c, *c.Bundled, lay, scope)
+	}
+	return p, nil
+}
+
+func validSource(m string) bool {
+	return m == "auto" || m == "bundled" || m == "fetch" || m == "ask"
+}
+
+// askPlan installs the copy in the installer unless a newer release exists online and the person says to take it.
+// A front end that cannot ask (the graphical one, scripts, --yes) gets the bundled copy and a note saying how to
+// take the newer one; no connection means the bundled copy, quietly.
+func (e *Engine) askPlan(ctx context.Context, c model.Component, lay layout.Layout, scope record.Scope, method record.Method, channel string) (*Plan, error) {
+	bundled := func() (*Plan, error) { return e.bundledPlan(c, *c.Bundled, lay, scope) }
+	p, err := e.fetchPlan(ctx, c, lay, scope, method, channel)
+	if err != nil {
+		e.Front.Message(front.LevelWarn, fmt.Sprintf("%s: could not look for a newer release (%v); using the copy in this installer", c.ID, err))
+		return bundled()
+	}
+	bv := c.Bundled.Version
+	if bv == "" || !semver.Newer(bv, p.Version) {
+		return bundled()
+	}
+	if e.asked == nil {
+		e.asked = map[string]bool{}
+	}
+	if take, done := e.asked[c.ID]; done {
+		if take {
+			return p, nil
+		}
+		return bundled()
+	}
+	title := c.Title
+	if title == "" {
+		title = c.ID
+	}
+	e.Front.Message(front.LevelWarn, fmt.Sprintf("A newer %s is available online: %s (this installer carries %s).", title, p.Version, bv))
+	take, err := e.Front.Confirm(fmt.Sprintf("Install %s %s from the web instead of the %s in this installer?", title, p.Version, bv), false)
+	if err != nil {
+		take = false
+	}
+	e.asked[c.ID] = take
+	if !take {
+		e.Front.Message(front.LevelWarn, "Using the copy in this installer (run it again with --opt source=auto to take the newer release).")
+		return bundled()
 	}
 	return p, nil
 }
