@@ -159,3 +159,35 @@ func TestMalformedFooter(t *testing.T) {
 		t.Fatal("expected malformed footer error")
 	}
 }
+
+// A release signs the finished setup, which puts bytes after the footer (scripts/elfsig.sh).
+func TestOpenSignedContainer(t *testing.T) {
+	pkg := t.TempDir()
+	write(t, filepath.Join(pkg, "installer.lua"), `installer.meta{ id = "com.example.test", name = "Test", version = "1.0.0" }
+installer.component{ id = "app", title = "App", source = { provider = "local", path = "payload" }, payload = { kind = "directory" } }
+`)
+	write(t, filepath.Join(pkg, "payload", "bin", "app"), "hello\n")
+	runtime := filepath.Join(t.TempDir(), "runtime")
+	if err := os.WriteFile(runtime, fakeELF(elf.EM_X86_64), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "Setup")
+	if _, err := Build(Options{PackageDir: pkg, Out: out, Runtime: runtime, Platform: "linux/amd64"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, append(data, []byte("a signature block00000011WPMUSIG1")...), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(out)
+	if err != nil || r == nil {
+		t.Fatalf("signed setup not opened: %v", err)
+	}
+	defer r.Close()
+	if err := r.ExtractTo(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}

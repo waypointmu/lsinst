@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,12 +46,17 @@ func Open(path string) (*Reader, error) {
 		f.Close()
 		return nil, err
 	}
-	if fi.Size() < footerSize {
+	size, err := unsignedSize(f, fi.Size())
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if size < footerSize {
 		f.Close()
 		return nil, nil
 	}
 	footer := make([]byte, footerSize)
-	if _, err := f.ReadAt(footer, fi.Size()-footerSize); err != nil {
+	if _, err := f.ReadAt(footer, size-footerSize); err != nil {
 		f.Close()
 		return nil, err
 	}
@@ -65,7 +71,7 @@ func Open(path string) (*Reader, error) {
 	}
 	compLen := binary.LittleEndian.Uint64(footer[16:24])
 	rawLen := binary.LittleEndian.Uint64(footer[24:32])
-	offset := fi.Size() - footerSize - int64(compLen)
+	offset := size - footerSize - int64(compLen)
 	if offset < 0 {
 		f.Close()
 		return nil, fmt.Errorf("container: invalid payload length")
@@ -74,6 +80,26 @@ func Open(path string) (*Reader, error) {
 		f: f, path: path, offset: offset, compLen: compLen, rawLen: rawLen,
 		checksum: hex.EncodeToString(footer[32:64]),
 	}, nil
+}
+
+// unsignedSize is the file's size without a release signature at its end
+// ([block][8 hex digits: its length]"WPMUSIG1", written by scripts/elfsig.sh).
+func unsignedSize(f io.ReaderAt, size int64) (int64, error) {
+	var t [16]byte
+	if size < int64(len(t)) {
+		return size, nil
+	}
+	if _, err := f.ReadAt(t[:], size-int64(len(t))); err != nil {
+		return 0, err
+	}
+	if string(t[8:]) != "WPMUSIG1" {
+		return size, nil
+	}
+	n, err := strconv.ParseUint(string(t[:8]), 16, 32)
+	if err != nil || int64(n) > size-int64(len(t)) {
+		return 0, fmt.Errorf("container: damaged signature at the end of the file")
+	}
+	return size - int64(len(t)) - int64(n), nil
 }
 
 func OpenSelf() (*Reader, error) {
