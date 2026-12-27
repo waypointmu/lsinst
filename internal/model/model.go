@@ -24,13 +24,13 @@ type Layout struct {
 	Prefix string
 	// GlobalPrefix is the install folder of a machine-wide install, for the windows layout.
 	GlobalPrefix string
-	Bin    string
-	Lib    string
-	Data   string
-	Config string
-	State  string
-	Cache  string
-	Opt    string
+	Bin          string
+	Lib          string
+	Data         string
+	Config       string
+	State        string
+	Cache        string
+	Opt          string
 }
 
 type Asset struct {

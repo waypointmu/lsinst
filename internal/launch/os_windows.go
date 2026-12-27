@@ -55,11 +55,11 @@ func normalizeArgs(args []string) []string {
 }
 
 var (
-	kernel32                = windows.NewLazySystemDLL("kernel32.dll")
-	procGetConsoleProcList  = kernel32.NewProc("GetConsoleProcessList")
-	procFreeConsole         = kernel32.NewProc("FreeConsole")
-	user32                  = windows.NewLazySystemDLL("user32.dll")
-	procMessageBox          = user32.NewProc("MessageBoxW")
+	kernel32               = windows.NewLazySystemDLL("kernel32.dll")
+	procGetConsoleProcList = kernel32.NewProc("GetConsoleProcessList")
+	procFreeConsole        = kernel32.NewProc("FreeConsole")
+	user32                 = windows.NewLazySystemDLL("user32.dll")
+	procMessageBox         = user32.NewProc("MessageBoxW")
 )
 
 // ownConsole reports whether the console this process is on was made for it: it was started from Explorer, a
