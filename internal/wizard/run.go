@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/front"
+	"github.com/waypointmu/lsinst/internal/plat"
 )
 
 // Runner starts an install as a separate process and streams what it reports.
@@ -45,7 +46,7 @@ func (r Runner) Argv(a Answers) []string {
 }
 
 func NeedsRoot(a Answers) bool {
-	return a.Scope == "global" && os.Geteuid() != 0
+	return a.Scope == "global" && !plat.IsRoot()
 }
 
 // Elevate prefixes argv with a privilege helper: pkexec with a graphical

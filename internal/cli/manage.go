@@ -14,6 +14,7 @@ import (
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/model"
+	"github.com/waypointmu/lsinst/internal/plat"
 	"github.com/waypointmu/lsinst/internal/record"
 	"github.com/waypointmu/lsinst/internal/registry"
 )
@@ -204,9 +205,9 @@ func findStore(app string, c common, env map[string]string) (*registry.Store, er
 	if err != nil {
 		return nil, err
 	}
-	global, gerr := registry.New("/var/lib")
+	global, gerr := registry.New(plat.GlobalStateBase())
 	stores := []*registry.Store{own, global}
-	if os.Geteuid() == 0 {
+	if plat.IsRoot() {
 		stores = []*registry.Store{global, own}
 	}
 	for _, s := range stores {
@@ -308,7 +309,7 @@ func stateStore(c common, envMap map[string]string) (*registry.Store, error) {
 		env := detect.Current(envMap)
 		switch c.scopeValue() {
 		case record.ScopeGlobal:
-			base = "/var/lib"
+			base = plat.GlobalStateBase()
 		case record.ScopeStaged:
 			if c.root == "" {
 				return nil, errors.New("staged scope requires --root")

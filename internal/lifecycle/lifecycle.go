@@ -210,6 +210,9 @@ func (e *Engine) resolveLayout() (layout.Layout, error) {
 			kind = layout.FHS
 		}
 	}
+	if runtime.GOOS == "windows" && kind != layout.Staged && kind != layout.Custom {
+		kind = layout.Windows
+	}
 	overrides := layout.Layout{
 		Home:   e.Script.Product.Layout.Home,
 		Prefix: e.Script.Product.Layout.Prefix,
@@ -224,6 +227,13 @@ func (e *Engine) resolveLayout() (layout.Layout, error) {
 	if scope == record.ScopeGlobal && (kind == layout.XDG || kind == layout.HomeBin || kind == layout.Opt) {
 		kind = layout.FHS
 		overrides = layout.Layout{}
+	}
+	if kind == layout.Windows {
+		// where a machine-wide install goes is the script's global_prefix, else the program folder of the system
+		overrides.Prefix = e.Script.Product.Layout.Prefix
+		if scope == record.ScopeGlobal {
+			overrides.Prefix = e.Script.Product.Layout.GlobalPrefix
+		}
 	}
 	prefix := e.Opt.Prefix
 	if prefix == "" {
@@ -241,6 +251,7 @@ func (e *Engine) resolveLayout() (layout.Layout, error) {
 		Root:      e.Opt.Root,
 		Env:       e.Opt.Env,
 		Overrides: overrides,
+		Global:    scope == record.ScopeGlobal,
 	})
 }
 

@@ -29,22 +29,42 @@ var commands = map[string]bool{
 	"session": true, "build": true, "version": true, "help": true,
 }
 
-// Run reports handled=false when the executable carries no installer, so it
-// should behave as the plain lsinst command.
+// Run does what this executable is for: the installer it carries, or the plain lsinst command. handled is always
+// true; it is kept for callers that fall back to the command line themselves.
 func Run(args []string, io IO) (handled bool, code int) {
+	args = normalizeArgs(args)
 	reader, err := container.OpenSelf()
 	if err != nil {
 		fmt.Fprintf(io.Stderr, "lsinst: %v\n", err)
 		return true, 1
 	}
 	if reader == nil {
-		return false, 0
+		// the plain lsinst command: only the switches every build has
+		var lf, ef *os.File
+		if args, lf = takeLog(args, &io); lf != nil {
+			defer lf.Close()
+		}
+		if args, ef = takeEventsFile(args, &io); ef != nil {
+			defer ef.Close()
+		}
+		return true, cli.Run(args, cli.Config{Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Interactive: detect.IsTerminal(os.Stdin)})
 	}
 	defer reader.Close()
 	m, err := reader.Manifest()
 	if err != nil {
 		fmt.Fprintf(io.Stderr, "lsinst: %v\n", err)
 		return true, 1
+	}
+	if ok, code := relocate(args, io); ok {
+		return true, code
+	}
+	var logFile *os.File
+	if args, logFile = takeLog(args, &io); logFile != nil {
+		defer logFile.Close()
+	}
+	var evFile *os.File
+	if args, evFile = takeEventsFile(args, &io); evFile != nil {
+		defer evFile.Close()
 	}
 	if len(args) > 0 && args[0] == "uninstall" {
 		// an installer is for one app: it needs no --app to remove it
@@ -54,7 +74,7 @@ func Run(args []string, io IO) (handled bool, code int) {
 		return true, cli.Run(args, cli.Config{Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Interactive: detect.IsTerminal(os.Stdin)})
 	}
 	if len(args) > 0 && commands[args[0]] {
-		return false, 0
+		return true, cli.Run(args, cli.Config{Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Interactive: detect.IsTerminal(os.Stdin)})
 	}
 	if len(args) > 0 {
 		switch args[0] {
@@ -69,6 +89,11 @@ func Run(args []string, io IO) (handled bool, code int) {
 
 	env := environ()
 	interactive := detect.IsTerminal(os.Stdin)
+	// started from Explorer, a shortcut or the Run box: the console Windows made for it is not a terminal to talk to
+	own := ownConsole()
+	if own && len(args) == 0 && detect.DisplayReachable(env) && m.GUI {
+		interactive = false
+	}
 	wantGUI := removeFlag(&args, "--gui")
 	if removeFlag(&args, "--console") {
 		args = append(args, "--front", "plain")
@@ -85,6 +110,9 @@ func Run(args []string, io IO) (handled bool, code int) {
 		fmt.Fprintln(io.Stderr, "lsinst: no desktop session is reachable (DISPLAY/WAYLAND_DISPLAY); use --front tui or --yes")
 		return true, 1
 	case wantGUI, !explicit && !interactive && display:
+		if own {
+			freeConsole()
+		}
 		return true, graphical(m, io, env, args)
 	case !explicit && !interactive:
 		msg := "This installer needs a desktop or a terminal. Run it from a terminal, or add --yes for an unattended install."
@@ -93,6 +121,62 @@ func Run(args []string, io IO) (handled bool, code int) {
 		return true, 1
 	}
 	return true, terminal(args, io)
+}
+
+// takeEventsFile removes --events-file FILE: what the run would print on stdout goes to the file, and its errors to
+// FILE.err (the elevated copy of an installer has no console to print to; the one that started it follows the file).
+func takeEventsFile(args []string, w *IO) ([]string, *os.File) {
+	var out []string
+	var path string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--events-file" && i+1 < len(args):
+			path = args[i+1]
+			i++
+		default:
+			out = append(out, args[i])
+		}
+	}
+	if path == "" {
+		return args, nil
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return out, nil
+	}
+	if ef, err := os.OpenFile(path+".err", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		w.Stderr = ef
+	}
+	w.Stdout = f
+	return out, f
+}
+
+// takeLog removes --log FILE (or --log=FILE) and sends everything the installer prints to the file as well.
+func takeLog(args []string, w *IO) ([]string, *os.File) {
+	var out []string
+	var path string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--log" && i+1 < len(args):
+			path = args[i+1]
+			i++
+		case strings.HasPrefix(args[i], "--log="):
+			path = strings.TrimPrefix(args[i], "--log=")
+		default:
+			out = append(out, args[i])
+		}
+	}
+	if path == "" {
+		return args, nil
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		fmt.Fprintf(w.Stderr, "lsinst: cannot write the log %s: %v\n", path, err)
+		return out, nil
+	}
+	w.Stdout = io.MultiWriter(w.Stdout, f)
+	w.Stderr = io.MultiWriter(w.Stderr, f)
+	return out, f
 }
 
 func hasFlag(args []string, name string) bool {
@@ -202,3 +286,5 @@ Usage: installer [options]
   --version, --help
 `, m.Name, m.Version)
 }
+
+func copyAll(dst io.Writer, src io.Reader) (int64, error) { return io.Copy(dst, src) }

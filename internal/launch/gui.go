@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/waypointmu/lsinst/internal/container"
 )
@@ -27,7 +26,7 @@ func graphical(m container.Manifest, io IO, env map[string]string, args []string
 	}
 	stop := cleanOnSignal(cleanup)
 
-	gui := filepath.Join(root, "__lsinst__", "lsinst-gui")
+	gui := filepath.Join(root, filepath.FromSlash(container.GUIRel(m.Platform)))
 	cmd := exec.Command(gui, "--lsinst", selfPath(), "--script", filepath.Join(root, "installer.lua"))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -65,6 +64,9 @@ func failure(m container.Manifest, io IO, env map[string]string, msg string) int
 	fmt.Fprintln(io.Stderr, "lsinst: "+msg)
 	logLine(m.App, msg)
 	title := m.Name + " Setup"
+	if messageBox(title, msg) {
+		return 1
+	}
 	for _, argv := range [][]string{
 		{"zenity", "--error", "--no-markup", "--title", title, "--text", msg},
 		{"kdialog", "--title", title, "--error", msg},
@@ -109,38 +111,12 @@ func terminalCommand(env map[string]string) []string {
 	return nil
 }
 
-// lock allows one graphical installer at a time, so a second double-click does
-// not open a second window.
-func lock(app string) (func(), bool) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = os.TempDir()
-	}
-	name := strings.NewReplacer("/", "_", " ", "_").Replace(app)
-	f, err := os.OpenFile(filepath.Join(dir, "lsinst-"+name+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return func() {}, true
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		return nil, false
-	}
-	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-		f.Close()
-	}, true
-}
-
 func logLine(app, msg string) {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	dir := logDir()
+	if dir == "" || os.MkdirAll(dir, 0o755) != nil {
 		return
 	}
-	dir := filepath.Join(home, ".cache", "lsinst")
-	if os.MkdirAll(dir, 0o755) != nil {
-		return
-	}
-	name := strings.NewReplacer("/", "_", " ", "_").Replace(app)
+	name := strings.NewReplacer("/", "_", `\`, "_", " ", "_").Replace(app)
 	f, err := os.OpenFile(filepath.Join(dir, name+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return

@@ -15,6 +15,7 @@ import (
 	"github.com/waypointmu/lsinst/internal/lifecycle"
 	"github.com/waypointmu/lsinst/internal/lua"
 	"github.com/waypointmu/lsinst/internal/model"
+	"github.com/waypointmu/lsinst/internal/plat"
 	"github.com/waypointmu/lsinst/internal/tui"
 	"github.com/waypointmu/lsinst/internal/wizard"
 )
@@ -73,7 +74,7 @@ func runInstall(args []string, cfg Config, planning bool) int {
 		}
 		answers = a
 		if answers.Action == "uninstall" {
-			if answers.Scope == "global" && os.Geteuid() != 0 {
+			if answers.Scope == "global" && !plat.IsRoot() {
 				// the system's files need root: a process of its own, elevated
 				r := wizard.Runner{Self: selfExecutable(), Script: fs.Arg(0), App: script.Product.Meta.ID, Graphical: false, Terminal: true}
 				return installViaRunner(cfg, r, answers)
@@ -91,7 +92,7 @@ func runInstall(args []string, cfg Config, planning bool) int {
 		}
 	}
 
-	if answers.Scope == "global" && os.Geteuid() != 0 && !planning && mode != modeTUI {
+	if answers.Scope == "global" && !plat.IsRoot() && !planning && mode != modeTUI {
 		if mode != modePlain {
 			return fail(cfg, nil, errors.New("a global install needs root; run it with sudo"), 4)
 		}

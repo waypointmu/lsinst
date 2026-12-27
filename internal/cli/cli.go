@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/waypointmu/lsinst/internal/detect"
@@ -151,6 +152,10 @@ func environment() map[string]string {
 		if i := strings.IndexByte(kv, '='); i >= 0 {
 			out[kv[:i]] = kv[i+1:]
 		}
+	}
+	if runtime.GOOS == "windows" && out["HOME"] == "" {
+		// Windows has no HOME; the layout and the state store are written in terms of it
+		out["HOME"] = out["USERPROFILE"]
 	}
 	return out
 }

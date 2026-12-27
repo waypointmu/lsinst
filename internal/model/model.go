@@ -22,6 +22,8 @@ type Layout struct {
 	Kind   layout.Kind
 	Home   string
 	Prefix string
+	// GlobalPrefix is the install folder of a machine-wide install, for the windows layout.
+	GlobalPrefix string
 	Bin    string
 	Lib    string
 	Data   string

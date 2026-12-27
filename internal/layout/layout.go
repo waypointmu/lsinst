@@ -18,6 +18,9 @@ const (
 	Native  Kind = "native"
 	Staged  Kind = "staged"
 	Custom  Kind = "custom"
+	// Windows: a program folder (per user under %LOCALAPPDATA%\Programs, for everyone under %ProgramFiles%), with
+	// the program, its helpers and its data in that one folder.
+	Windows Kind = "windows"
 )
 
 type Layout struct {
@@ -42,6 +45,8 @@ type Inputs struct {
 	Root      string
 	Env       map[string]string
 	Overrides Layout
+	// Global is true for an install for everyone (it picks the default folder of the windows layout).
+	Global bool
 }
 
 var appPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -68,7 +73,7 @@ func Resolve(in Inputs) (Layout, error) {
 	if userHome != "" {
 		userHome = filepath.Clean(userHome)
 	}
-	if userHome == "" && kind != FHS && kind != Native && kind != Staged {
+	if userHome == "" && kind != FHS && kind != Native && kind != Staged && kind != Windows {
 		return Layout{}, fmt.Errorf("layout: user home is required for %s", kind)
 	}
 
@@ -131,6 +136,8 @@ func Resolve(in Inputs) (Layout, error) {
 			Cache:  filepath.Join(root, "var", "cache", in.App),
 			Opt:    filepath.Join(root, "opt", in.App),
 		}
+	case Windows:
+		l = windowsDefaults(in.App, env, in.Global, in.Overrides.Prefix)
 	case Custom:
 		if in.Overrides.Bin == "" || in.Overrides.Data == "" {
 			return Layout{}, fmt.Errorf("layout: custom layout requires bin and data")
@@ -202,7 +209,7 @@ func Resolve(in Inputs) (Layout, error) {
 
 func (k Kind) Valid() bool {
 	switch k {
-	case XDG, HomeBin, Opt, FHS, Native, Staged, Custom:
+	case XDG, HomeBin, Opt, FHS, Native, Staged, Custom, Windows:
 		return true
 	}
 	return false
@@ -224,6 +231,56 @@ func xdgDefaults(userHome, app string, env map[string]string) Layout {
 		State:  filepath.Join(stateHome, app),
 		Cache:  filepath.Join(cacheHome, app),
 		Opt:    filepath.Join(userHome, ".local", "opt", app),
+	}
+}
+
+// envCI reads an environment variable the way Windows does, ignoring case.
+func envCI(env map[string]string, key string) string {
+	if v, ok := env[key]; ok {
+		return v
+	}
+	for k, v := range env {
+		if strings.EqualFold(k, key) {
+			return v
+		}
+	}
+	return ""
+}
+
+func windowsDefaults(app string, env map[string]string, global bool, prefix string) Layout {
+	local := envCI(env, "LOCALAPPDATA")
+	roaming := envCI(env, "APPDATA")
+	if prefix == "" {
+		if global {
+			pf := envCI(env, "ProgramFiles")
+			if pf == "" {
+				pf = `C:\Program Files`
+			}
+			prefix = pf + `\` + app
+		} else {
+			if local == "" {
+				local = envCI(env, "USERPROFILE") + `\AppData\Local`
+			}
+			prefix = local + `\Programs\` + app
+		}
+	}
+	prefix = expand(prefix, variables(app, "", env))
+	if local == "" {
+		local = prefix
+	}
+	if roaming == "" {
+		roaming = prefix
+	}
+	return Layout{
+		Kind:   Windows,
+		Prefix: prefix,
+		Bin:    prefix,
+		Lib:    prefix,
+		Data:   prefix,
+		Config: roaming + `\` + app,
+		State:  local + `\` + app,
+		Cache:  local + `\` + app + `\cache`,
+		Opt:    prefix,
 	}
 }
 
@@ -257,6 +314,11 @@ func variables(app, userHome string, env map[string]string) map[string]string {
 		"XDG_STATE_HOME":  envOr(env, "XDG_STATE_HOME", filepath.Join(userHome, ".local", "state")),
 		"XDG_CACHE_HOME":  envOr(env, "XDG_CACHE_HOME", filepath.Join(userHome, ".cache")),
 		"XDG_RUNTIME_DIR": env["XDG_RUNTIME_DIR"],
+		"LOCALAPPDATA":    envCI(env, "LOCALAPPDATA"),
+		"APPDATA":         envCI(env, "APPDATA"),
+		"PROGRAMFILES":    envCI(env, "ProgramFiles"),
+		"PROGRAMDATA":     envCI(env, "ProgramData"),
+		"USERPROFILE":     envCI(env, "USERPROFILE"),
 	}
 }
 
@@ -285,7 +347,7 @@ func cleanPath(name, s string) (string, error) {
 	if !filepath.IsAbs(s) {
 		return "", fmt.Errorf("layout: %s must be absolute: %q", name, s)
 	}
-	if strings.ContainsAny(s, ":\n\r\t") {
+	if strings.ContainsAny(strings.TrimPrefix(s, filepath.VolumeName(s)), ":\n\r\t") {
 		return "", fmt.Errorf("layout: %s contains an unsafe character: %q", name, s)
 	}
 	for _, r := range s {

@@ -2,6 +2,7 @@ package lua
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	glua "github.com/waypointmu/gopher-lua"
@@ -93,7 +94,12 @@ func (s *Script) luaMeta(L *glua.LState) int {
 
 func (s *Script) luaLayout(L *glua.LState) int {
 	t := L.CheckTable(1)
+	// a declaration with os = "windows" (or "linux", ...) applies on that system only
+	if only := stringField(t, "os"); only != "" && only != runtime.GOOS {
+		return 0
+	}
 	l := &s.Product.Layout
+	l.GlobalPrefix = stringField(t, "global_prefix")
 	l.Kind = layout.Kind(stringField(t, "kind"))
 	l.Home = stringField(t, "home")
 	l.Prefix = stringField(t, "prefix")

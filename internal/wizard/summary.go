@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/waypointmu/lsinst/internal/lifecycle"
+	"github.com/waypointmu/lsinst/internal/plat"
 	"github.com/waypointmu/lsinst/internal/uistate"
 )
 
@@ -36,7 +37,8 @@ func Launch(d lifecycle.Description, argv []string) error {
 		out[i] = r.Replace(a)
 	}
 	cmd := exec.Command(out[0], out[1:]...)
-	cmd.SysProcAttr = detach()
+	plat.Detach(cmd)
+	plat.NoWindow(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {

@@ -1,11 +1,11 @@
 package lifecycle
 
 import (
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/waypointmu/lsinst/internal/detect"
+	"github.com/waypointmu/lsinst/internal/plat"
 	"github.com/waypointmu/lsinst/internal/record"
 	"github.com/waypointmu/lsinst/internal/registry"
 	"github.com/waypointmu/lsinst/internal/semver"
@@ -13,7 +13,7 @@ import (
 )
 
 // globalStateBase is where a global install keeps its records (a variable so a test can point it elsewhere).
-var globalStateBase = "/var/lib"
+var globalStateBase = plat.GlobalStateBase()
 
 // FindInstalled looks for an install of the app: in the person's own state, and in the system's (a global install). An
 // install for this person comes first, unless the process is root (whose "own" state is not where a person's install
@@ -30,7 +30,7 @@ func FindInstalled(app, thisVersion string, opt Options) *uistate.InstalledInfo 
 		base  string
 		scope string
 	}{{env.StateBase, "user"}, {globalStateBase, "global"}}
-	if os.Geteuid() == 0 {
+	if plat.IsRoot() {
 		bases[0], bases[1] = bases[1], bases[0]
 	}
 	for _, b := range bases {

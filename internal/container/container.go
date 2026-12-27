@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"crypto/sha256"
 	"debug/elf"
+	"debug/pe"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -96,7 +97,7 @@ func Build(opt Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	runtimePlatform, err := linuxELF(runtimePath)
+	runtimePlatform, err := executablePlatform(runtimePath)
 	if err != nil {
 		return nil, fmt.Errorf("container: runtime: %w", err)
 	}
@@ -116,7 +117,7 @@ func Build(opt Options) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		guiPlatform, err := linuxELF(guiAbs)
+		guiPlatform, err := executablePlatform(guiAbs)
 		if err != nil {
 			return nil, fmt.Errorf("container: gui: %w", err)
 		}
@@ -313,7 +314,7 @@ func writeTar(w io.Writer, pkg, out, gui string, manifest Manifest) error {
 			tw.Close()
 			return err
 		}
-		if err := addTarPath(tw, gui, guiRel, info); err != nil {
+		if err := addTarPath(tw, gui, GUIRel(manifest.Platform), info); err != nil {
 			tw.Close()
 			return err
 		}
@@ -373,6 +374,34 @@ func addTarPath(tw *tar.Writer, path, name string, info fs.FileInfo) error {
 	}
 	_, err = io.Copy(tw, f)
 	return err
+}
+
+// GUIRel is where the graphical wizard is inside the container (and in the extracted folder) for a platform:
+// Windows will only run a program that has the .exe suffix.
+func GUIRel(platform string) string {
+	if strings.HasPrefix(platform, "windows/") {
+		return guiRel + ".exe"
+	}
+	return guiRel
+}
+
+// executablePlatform says what a program is for: a Linux ELF or a Windows PE file.
+func executablePlatform(path string) (string, error) {
+	if p, err := linuxELF(path); err == nil {
+		return p, nil
+	}
+	f, err := pe.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("not a Linux ELF or Windows PE binary: %w", err)
+	}
+	defer f.Close()
+	switch f.Machine {
+	case pe.IMAGE_FILE_MACHINE_AMD64:
+		return "windows/amd64", nil
+	case pe.IMAGE_FILE_MACHINE_ARM64:
+		return "windows/arm64", nil
+	}
+	return "", fmt.Errorf("unsupported PE machine 0x%x", f.Machine)
 }
 
 func linuxELF(path string) (string, error) {

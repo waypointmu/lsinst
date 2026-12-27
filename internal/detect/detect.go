@@ -49,6 +49,18 @@ func Current(env map[string]string) Environment {
 	if cache == "" && home != "" {
 		cache = filepath.Join(home, ".cache")
 	}
+	if runtime.GOOS == "windows" {
+		local := env["LOCALAPPDATA"]
+		if local == "" {
+			local = os.Getenv("LOCALAPPDATA")
+		}
+		if env["LSINST_STATE_HOME"] == "" && local != "" {
+			state = local
+		}
+		if local != "" {
+			cache = filepath.Join(local, "cache")
+		}
+	}
 	return Environment{
 		OS:             runtime.GOOS,
 		Arch:           runtime.GOARCH,
