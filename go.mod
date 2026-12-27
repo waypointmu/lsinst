@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/klauspost/compress v1.20.5
-	github.com/waypointmu/gopher-lua v1.1.3-0.20261205141719-200c4347cf5c
+	github.com/waypointmu/gopher-lua v1.1.3-0.20261226203034-b374766d4462
 	golang.org/x/term v0.49.0
 )
 
