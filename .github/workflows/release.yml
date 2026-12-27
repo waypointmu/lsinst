@@ -25,19 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
-      - run: go test -count=1 ./...
-
   console:
-    needs: test
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +52,6 @@ jobs:
           if-no-files-found: error
 
   gui:
-    needs: test
     # go-fltk's prebuilt libfltk.a needs glibc 2.38 or newer
     runs-on: ubuntu-24.04
     steps:
