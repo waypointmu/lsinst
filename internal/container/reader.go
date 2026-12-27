@@ -83,7 +83,7 @@ func Open(path string) (*Reader, error) {
 }
 
 // unsignedSize is the file's size without a release signature at its end
-// ([block][8 hex digits: its length]"WPMUSIG1", written by scripts/elfsig.sh).
+// ([block][8 hex digits: its length]"ELFSIG01", written by scripts/elfsig.sh).
 func unsignedSize(f io.ReaderAt, size int64) (int64, error) {
 	var t [16]byte
 	if size < int64(len(t)) {
@@ -92,7 +92,7 @@ func unsignedSize(f io.ReaderAt, size int64) (int64, error) {
 	if _, err := f.ReadAt(t[:], size-int64(len(t))); err != nil {
 		return 0, err
 	}
-	if string(t[8:]) != "WPMUSIG1" {
+	if string(t[8:]) != "ELFSIG01" {
 		return size, nil
 	}
 	n, err := strconv.ParseUint(string(t[:8]), 16, 32)

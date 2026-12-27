@@ -179,7 +179,7 @@ installer.component{ id = "app", title = "App", source = { provider = "local", p
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(out, append(data, []byte("a signature block00000011WPMUSIG1")...), 0o755); err != nil {
+	if err := os.WriteFile(out, append(data, []byte("a signature block00000011ELFSIG01")...), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	r, err := Open(out)
